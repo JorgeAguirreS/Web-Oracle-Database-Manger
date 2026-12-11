@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from .auth_diagnostics import auth_stage, authentication_trace
 from .errors import AppError
 
 router = APIRouter(prefix="/api")
@@ -65,19 +66,30 @@ async def health():
 @router.get("/config")
 async def public_config(request: Request):
     settings = request.app.state.settings
-    return {"database_label": settings.database_label, "service": settings.oracle_service}
+    return {
+        "database_label": settings.database_label,
+        "service": settings.oracle_service,
+        "request_timeouts": settings.request_timeouts,
+    }
 
 
 @router.post("/auth/login")
 async def login(body: LoginInput, request: Request, response: Response):
+    with authentication_trace(request.app.state.settings.auth_diagnostics):
+        return await login_response(body, request, response)
+
+
+async def login_response(body: LoginInput, request: Request, response: Response):
     state = request.app.state
-    state.limiter.check(request.client.host if request.client else "unknown")
+    with auth_stage("login_limit_check"):
+        state.limiter.check(request.client.host if request.client else "unknown")
     previous = request.cookies.get(state.settings.cookie_name)
     if previous:
         try:
             state.sessions.get(previous)
         except AppError:
-            await state.sessions.revoke(previous)
+            with auth_stage("previous_session_cleanup"):
+                await state.sessions.revoke(previous)
         else:
             raise AppError(
                 409,
@@ -85,16 +97,17 @@ async def login(body: LoginInput, request: Request, response: Response):
                 "A session is already active. Reload the page or log out first.",
             )
     session = await state.sessions.login(body.username, body.password.get_secret_value())
-    response.set_cookie(
-        key=state.settings.cookie_name,
-        value=session.token,
-        httponly=True,
-        secure=state.settings.cookie_secure,
-        samesite="strict",
-        path="/",
-        max_age=state.settings.session_max_seconds,
-    )
-    return session_payload(session)
+    with auth_stage("login_response"):
+        response.set_cookie(
+            key=state.settings.cookie_name,
+            value=session.token,
+            httponly=True,
+            secure=state.settings.cookie_secure,
+            samesite="strict",
+            path="/",
+            max_age=state.settings.session_max_seconds,
+        )
+        return session_payload(session)
 
 
 @router.get("/auth/me")

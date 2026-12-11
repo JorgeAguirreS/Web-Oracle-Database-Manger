@@ -6,15 +6,24 @@ export class ApiError extends Error {
   }
 }
 
+let timeouts = { login_ms: 69000, request_ms: 38000 };
+
 export async function request(
   path,
-  { signal, method = "GET", body, csrfToken, sessionToken } = {},
+  {
+    signal,
+    method = "GET",
+    body,
+    csrfToken,
+    sessionToken,
+    timeoutMs = timeouts.request_ms,
+  } = {},
 ) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) controller.abort();
-  const timeout = setTimeout(abort, 25000);
+  const timeout = setTimeout(abort, timeoutMs);
   try {
     const response = await fetch(`/api${path}`, {
       method,
@@ -46,8 +55,10 @@ export async function request(
     if (error instanceof ApiError) throw error;
     throw new ApiError(
       controller.signal.aborted
-        ? "The request timed out. Please try again."
+        ? "The browser timed out waiting for the API. Check the backend authentication logs."
         : "Cannot reach the API. Check that the backend is running and try again.",
+      0,
+      controller.signal.aborted ? "request_timeout" : "network_error",
     );
   } finally {
     clearTimeout(timeout);
@@ -57,10 +68,25 @@ export async function request(
 
 export const api = {
   health: (signal) => request("/health", { signal }),
-  config: (signal) => request("/config", { signal }),
+  config: async (signal) => {
+    const config = await request("/config", { signal });
+    const configured = config.request_timeouts;
+    if (
+      configured &&
+      [configured.login_ms, configured.request_ms].every(
+        (value) => Number.isFinite(value) && value > 0 && value <= 600000,
+      )
+    )
+      timeouts = configured;
+    return config;
+  },
   me: (signal) => request("/auth/me", { signal }),
   login: (credentials) =>
-    request("/auth/login", { method: "POST", body: credentials }),
+    request("/auth/login", {
+      method: "POST",
+      body: credentials,
+      timeoutMs: timeouts.login_ms,
+    }),
   logout: (csrfToken) => request("/auth/logout", { method: "POST", csrfToken }),
   tables: (sessionToken, signal) =>
     request("/tables", { signal, sessionToken }),

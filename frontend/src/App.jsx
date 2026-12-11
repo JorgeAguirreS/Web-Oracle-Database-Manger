@@ -10,15 +10,13 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      api.health(controller.signal),
-      api.config(controller.signal),
-      api.me(controller.signal).catch((error) => {
-        if (error.status === 401) return null;
-        throw error;
-      }),
-    ])
-      .then(([, config, session]) => {
+    Promise.all([api.health(controller.signal), api.config(controller.signal)])
+      .then(async ([, config]) => {
+        // Load server budgets before any authenticated request, including restoration.
+        const session = await api.me(controller.signal).catch((error) => {
+          if (error.status === 401) return null;
+          throw error;
+        });
         if (!controller.signal.aborted)
           setState({ phase: session ? "connected" : "login", config, session });
       })

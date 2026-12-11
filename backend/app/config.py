@@ -1,8 +1,9 @@
+import math
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -24,6 +25,19 @@ class Settings(BaseModel):
     connect_timeout_seconds: float = Field(default=10, gt=0, le=60)
     query_timeout_seconds: float = Field(default=15, gt=0, le=120)
     session_sweep_seconds: float = Field(default=30, gt=0, le=60)
+    auth_diagnostics: bool = False
+
+    @property
+    def request_timeouts(self):
+        # A request may wait for a session lock and then execute a query.
+        # Login can also wait for old-cookie cleanup and expired-session cleanup.
+        # Each close is bounded to 3 seconds; allow 5 seconds for HTTP transport.
+        return {
+            "login_ms": math.ceil(
+                (self.connect_timeout_seconds + 3 * self.query_timeout_seconds + 14) * 1000
+            ),
+            "request_ms": math.ceil((2 * self.query_timeout_seconds + 8) * 1000),
+        }
 
     @property
     def cookie_name(self):
@@ -55,12 +69,14 @@ class Settings(BaseModel):
         return self
 
     @classmethod
-    def from_env(cls):
-        load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
+    def from_env(cls, env_file=None):
+        env_file = env_file or Path(__file__).resolve().parents[1] / ".env"
+        # Do not promote .env values to process overrides: later reads must see file edits.
+        file_values = dotenv_values(env_file)
         values = {
-            name: os.environ[name.upper()]
+            name: os.environ.get(name.upper(), file_values.get(name.upper()))
             for name in cls.model_fields
-            if name.upper() in os.environ
+            if name.upper() in os.environ or file_values.get(name.upper()) is not None
         }
         if "allowed_origins" in values:
             values["allowed_origins"] = tuple(

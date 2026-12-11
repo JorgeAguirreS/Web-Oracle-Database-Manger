@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import oracledb
 
+from .auth_diagnostics import auth_stage
 from .errors import AppError, oracle_error, session_error
 from .oracle import close_connection
 
@@ -76,7 +77,8 @@ class SessionStore:
         return session
 
     async def login(self, username, password):
-        await self.cleanup()
+        with auth_stage("expired_session_cleanup"):
+            await self.cleanup()
         if (
             len(self.sessions) + self.pending_logins >= self.settings.max_sessions
             or self.pending_logins >= self.settings.max_login_concurrency
@@ -90,10 +92,16 @@ class SessionStore:
         try:
             connection, identity = await self.gateway.connect(username, password)
             now = self.clock()
-            session = Session(
-                secrets.token_urlsafe(32), secrets.token_urlsafe(32), connection, identity, now, now
-            )
-            self.sessions[session.token] = session
+            with auth_stage("session_register"):
+                session = Session(
+                    secrets.token_urlsafe(32),
+                    secrets.token_urlsafe(32),
+                    connection,
+                    identity,
+                    now,
+                    now,
+                )
+                self.sessions[session.token] = session
             return session
         finally:
             self.pending_logins -= 1

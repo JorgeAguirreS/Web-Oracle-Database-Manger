@@ -219,7 +219,9 @@ For each implemented batch:
 
 **Locally tested:** Backend pytest suite and Ruff checks; frontend Vitest tests, ESLint, and production build passed. Running FastAPI and Vite were checked over HTTP, including the real `/api` proxy and truthful health response. Tests exercise authorization, session races/cleanup, safe SQL, preview limits, and frontend behavior. Exact commands are in `README.md`.
 
-**Live Oracle verified:** Pending. No authorized credentials were supplied, and `127.0.0.1:11521` was unavailable during the local check. The opt-in read-only integration test is skipped by default. Real login, dictionary results, and data/type behavior must still be verified against Oracle before live acceptance of Phases 2–3.
+**Live Oracle verified:** Real synchronous and corrected asynchronous authentication, session identity, application session registration, dictionary metadata, and bounded preview succeeded using explicitly authorized credentials. The separate read-only backend live test passed. The React DOM integration test passed against the real Vite proxy/FastAPI/Oracle stack, covering login, table selection, metadata/records, table refresh, list refresh, logout, and rejection of anonymous access afterwards. No objects were created or modified. Wider live type/edge-case coverage remains pending.
+
+**Authentication timeout fix:** Reproduced `TypeError: Expected bytes, got bytearray` in the Oracle async receive callback on Windows Python 3.11.3 with `ProactorEventLoop`. The callback failure caused connection establishment to stall until its deadline. The shared runtime factory now selects `SelectorEventLoop` for Windows Python below 3.12, before Uvicorn starts; `python -m app` is the supported local startup. Incorrect legacy startup fails with an actionable error. Also corrected the browser's fixed 25-second deadline, separated connection and initialization deadlines, and removed `.env` pollution of process overrides. Safe stage diagnostics and a fresh-process comparison command remain available. Regression and live integration checks passed. No VPS/container changes or Batch 2 work were performed.
 
 **Browser visual verification:** Pending because no browser was available to the automation tools. Frontend behavior is covered by DOM tests; desktop/mobile browser review remains required.
 
@@ -227,4 +229,4 @@ For each implemented batch:
 
 **Deployed verified:** Not deployed. Batches 2–4 remain unimplemented and were outside this task.
 
-**Next acceptance step:** Start the existing SSH forward, run both local servers, and complete the live Oracle and browser checks documented in the README. The instructor's interpretation of “system tables” remains an open clarification.
+**Next acceptance step:** Use the documented compatibility startup and perform the remaining native-browser visual and live edge-case checks. The instructor's interpretation of “system tables” remains an open clarification.

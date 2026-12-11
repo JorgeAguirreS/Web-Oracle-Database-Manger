@@ -6,10 +6,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from .auth_diagnostics import log_runtime
 from .config import Settings
 from .errors import AppError
 from .oracle import OracleGateway
 from .routes import router
+from .runtime import require_compatible_event_loop
 from .security import SecurityMiddleware
 from .sessions import LoginLimiter, SessionStore
 from .tables import TableRepository
@@ -21,6 +23,10 @@ def create_app(settings=None, gateway=None):
 
     @asynccontextmanager
     async def lifespan(app):
+        if gateway is None:
+            require_compatible_event_loop()
+        if settings.auth_diagnostics:
+            log_runtime(settings)
         sweeper = asyncio.create_task(store.sweep())
         try:
             yield

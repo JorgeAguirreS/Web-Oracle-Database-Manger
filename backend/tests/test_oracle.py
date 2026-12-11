@@ -70,8 +70,9 @@ async def test_identity_timeout_releases_connection(monkeypatch):
     connection.cursor = lambda: cursor
     monkeypatch.setattr(oracledb, "connect_async", AsyncMock(return_value=connection))
     with pytest.raises(AppError) as exc:
-        await OracleGateway(Settings(connect_timeout_seconds=0.01)).connect("student", "password")
+        await OracleGateway(Settings(query_timeout_seconds=0.01)).connect("student", "password")
     assert exc.value.status == 504
+    assert exc.value.code == "initialization_timeout"
     connection.close.assert_awaited_once()
 
 
@@ -90,3 +91,40 @@ def test_query_errors_are_sanitized(code, status, caplog):
     error = oracle_error(driver_error(code))
     assert error.status == status
     assert "secret" not in error.message + caplog.text
+
+
+async def test_initialization_does_not_consume_connection_budget(monkeypatch):
+    connection = FakeConnection([[], [("STUDENT", "STUDENT", "FREEPDB1", "FREE", None)]])
+    cursor = connection.cursor()
+    original_execute = cursor.execute
+
+    async def slow_initialize(*args, **kwargs):
+        # Already connected: post-authentication SQL must use the query budget.
+        await asyncio.sleep(0.03)
+        return await original_execute(*args, **kwargs)
+
+    cursor.execute = slow_initialize
+    connection.cursor = lambda: cursor
+    monkeypatch.setattr(oracledb, "connect_async", AsyncMock(return_value=connection))
+    result, _ = await OracleGateway(
+        Settings(connect_timeout_seconds=0.01, query_timeout_seconds=1)
+    ).connect("student", "password")
+    assert result is connection
+    connection.close.assert_not_awaited()
+
+
+async def test_connection_timeout_is_distinct_from_initialization_timeout(monkeypatch):
+    async def blocked_connect(**kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(oracledb, "connect_async", blocked_connect)
+    with pytest.raises(AppError) as exc:
+        await OracleGateway(Settings(connect_timeout_seconds=0.01)).connect("student", "password")
+    assert exc.value.code == "connect_timeout"
+
+
+def test_explicit_target_matches_successful_easy_connect_target():
+    explicit = oracledb.ConnectParams(host="127.0.0.1", port=11521, service_name="FREEPDB1")
+    easy = oracledb.ConnectParams()
+    easy.parse_connect_string("127.0.0.1:11521/FREEPDB1")
+    assert explicit.get_connect_string() == easy.get_connect_string()

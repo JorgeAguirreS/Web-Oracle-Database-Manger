@@ -19,6 +19,7 @@ def test_public_config_only_contains_non_secret_display_data(client):
     assert client.get("/api/config").json() == {
         "database_label": "Oracle Database Free",
         "service": "FREEPDB1",
+        "request_timeouts": {"login_ms": 69000, "request_ms": 38000},
     }
 
 
