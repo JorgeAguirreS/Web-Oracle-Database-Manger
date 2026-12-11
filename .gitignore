@@ -3,15 +3,26 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Node
+# Node / React
 node_modules/
 dist/
+coverage/
+.vite/
 
 # Secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 
-# Editor
+# Editor / OS
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
