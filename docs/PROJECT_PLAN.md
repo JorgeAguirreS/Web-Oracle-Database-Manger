@@ -213,8 +213,18 @@ For each implemented batch:
 
 **Verified preparation:** Windows has Python 3.11.3, Node.js 24.11.0, npm 11.6.1, and Git 2.43.0; the VPS and existing Oracle container have been inspected.
 
-**To confirm locally:** Repository initialization, remote GitHub linkage, and the existence/content of `AGENTS.md` and this plan in the actual project directory.
+**Repository:** Existing Git repository retained. The original `docs/PROYECT_PLAN.md` filename was corrected to `docs/PROJECT_PLAN.md` to match `AGENTS.md`. No commits, pushes, or remote changes were made.
 
-**Implementation:** No Batch 1 feature should be marked complete until Codex has produced and tested the new web code.
+**Batch 1 implementation:** React/Vite application and FastAPI API; real asynchronous python-oracledb Thin authentication with verified session identity; isolated server-side connections, secure cookie options, Origin/CSRF protection, login limits, expiration and cleanup; table lists and full column metadata from Oracle dictionary views; safe, read-only previews with a SQL limit of 201 fetched / 200 displayed rows. Loading, errors, empty states, refresh, logout, and stale-result protection are implemented. For bounded memory, previews display the first 64 columns and at most 500 characters per cell with explicit notices; all column metadata remains available. Specialized unsupported values are labeled, not fabricated.
 
-**Immediate development task: `Batch 1` (Phases 1–3).** Implement React + FastAPI foundation, Oracle authentication, and complete table exploration. Do not build the later batches and do not deploy to Azure in this task.
+**Locally tested:** Backend pytest suite and Ruff checks; frontend Vitest tests, ESLint, and production build passed. Running FastAPI and Vite were checked over HTTP, including the real `/api` proxy and truthful health response. Tests exercise authorization, session races/cleanup, safe SQL, preview limits, and frontend behavior. Exact commands are in `README.md`.
+
+**Live Oracle verified:** Pending. No authorized credentials were supplied, and `127.0.0.1:11521` was unavailable during the local check. The opt-in read-only integration test is skipped by default. Real login, dictionary results, and data/type behavior must still be verified against Oracle before live acceptance of Phases 2–3.
+
+**Browser visual verification:** Pending because no browser was available to the automation tools. Frontend behavior is covered by DOM tests; desktop/mobile browser review remains required.
+
+**Deployment readiness:** Binary wheels for all pinned runtime packages downloaded successfully for CPython 3.12 / Linux ARM64. The Nginx static-assets + localhost single-worker Uvicorn/systemd approach is documented. Current VPS memory/swap/load, internal connectivity, domain, and TLS prerequisites remain unverified. No infrastructure was changed.
+
+**Deployed verified:** Not deployed. Batches 2–4 remain unimplemented and were outside this task.
+
+**Next acceptance step:** Start the existing SSH forward, run both local servers, and complete the live Oracle and browser checks documented in the README. The instructor's interpretation of “system tables” remains an open clarification.
