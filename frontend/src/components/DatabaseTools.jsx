@@ -26,7 +26,7 @@ export default function DatabaseTools({
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [revision, setRevision] = useState(0);
-  const activated = mode !== "tables";
+  const activated = ["sql", "table", "view", "ddl"].includes(mode);
   useEffect(() => {
     alive.current = true;
     return () => {

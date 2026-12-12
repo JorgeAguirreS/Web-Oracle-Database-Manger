@@ -50,6 +50,7 @@ class FakeConnection:
         self.fetch_limits = []
         self.close = AsyncMock()
         self.ping = AsyncMock()
+        self.transaction_in_progress = False
 
     def cursor(self):
         return FakeCursor(self)
@@ -60,7 +61,7 @@ def gateway():
     instance = AsyncMock()
     instance.connections = []
 
-    async def connect(username, password):
+    async def connect(username, password, destination=None):
         connection = FakeConnection()
         instance.connections.append(connection)
         return connection, {**IDENTITY, "username": username.upper(), "schema": username.upper()}
@@ -70,8 +71,8 @@ def gateway():
 
 
 @pytest.fixture
-def app(gateway):
-    return create_app(Settings(), gateway)
+def app(gateway, tmp_path):
+    return create_app(Settings(profile_store_path=str(tmp_path / "profiles.json")), gateway)
 
 
 @pytest.fixture

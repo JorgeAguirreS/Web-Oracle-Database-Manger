@@ -14,6 +14,7 @@ class LoginInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=1, max_length=130)
     password: SecretStr = Field(min_length=1, max_length=1024)
+    destination_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,40}$")
 
     @field_validator("username")
     @classmethod
@@ -60,6 +61,8 @@ def session_payload(session):
         "csrf_token": session.csrf_token,
         "connected": True,
         "transaction_pending": bool(getattr(session.connection, "transaction_in_progress", False)),
+        "destination": session.destination.public() if session.destination else None,
+        "profile": session.profile,
     }
 
 
@@ -72,9 +75,10 @@ async def health():
 async def public_config(request: Request):
     settings = request.app.state.settings
     return {
-        "database_label": settings.database_label,
-        "service": settings.oracle_service,
+        "database_label": settings.approved_destinations[0].label,
+        "service": settings.approved_destinations[0].service,
         "request_timeouts": settings.request_timeouts,
+        "destinations": [d.public() for d in settings.approved_destinations],
     }
 
 
@@ -101,18 +105,25 @@ async def login_response(body: LoginInput, request: Request, response: Response)
                 "already_connected",
                 "A session is already active. Reload the page or log out first.",
             )
-    session = await state.sessions.login(body.username, body.password.get_secret_value())
+    destination = state.profiles.destination(body.destination_id)
+    session = await state.sessions.login(
+        body.username, body.password.get_secret_value(), destination
+    )
     with auth_stage("login_response"):
-        response.set_cookie(
-            key=state.settings.cookie_name,
-            value=session.token,
-            httponly=True,
-            secure=state.settings.cookie_secure,
-            samesite="strict",
-            path="/",
-            max_age=state.settings.session_max_seconds,
-        )
+        set_session_cookie(response, state.settings, session)
         return session_payload(session)
+
+
+def set_session_cookie(response, settings, session):
+    response.set_cookie(
+        key=settings.cookie_name,
+        value=session.token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
+        path="/",
+        max_age=settings.session_max_seconds,
+    )
 
 
 @router.get("/auth/me")
@@ -138,13 +149,15 @@ async def logout(request: Request, response: Response):
             403, "csrf_rejected", "The security token is invalid. Reload the page and try again."
         )
     await state.sessions.revoke(token)
-    response.delete_cookie(
-        state.settings.cookie_name,
-        path="/",
-        secure=state.settings.cookie_secure,
-        httponly=True,
-        samesite="strict",
-    )
+    # A late logout for a replaced token must not clear a newer connection's cookie.
+    if session is not None:
+        response.delete_cookie(
+            state.settings.cookie_name,
+            path="/",
+            secure=state.settings.cookie_secure,
+            httponly=True,
+            samesite="strict",
+        )
     return {"logged_out": True}
 
 

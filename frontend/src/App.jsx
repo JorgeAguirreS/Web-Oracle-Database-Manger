@@ -116,10 +116,25 @@ export default function App() {
   }
   return (
     <Explorer
+      key={state.session.csrf_token}
       session={state.session}
       onLogout={logout}
       onSessionError={onSessionError}
       message={state.message}
+      onSwitch={(session) =>
+        setState((current) => ({
+          ...current,
+          session,
+          message: "Connection switched. The previous workspace was cleared.",
+        }))
+      }
+      onUncertainSwitch={() =>
+        setState({
+          phase: "error",
+          error:
+            "The connection switch outcome is unknown. Recheck the connection before retrying.",
+        })
+      }
     />
   );
 }

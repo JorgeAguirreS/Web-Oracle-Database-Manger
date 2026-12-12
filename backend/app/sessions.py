@@ -23,12 +23,19 @@ class Session:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     active: bool = True
     closed: bool = False
+    destination: object = None
+    profile: dict | None = None
 
     async def close(self):
         # Caller holds lock. Logout and an in-flight request may both request cleanup.
         if not self.closed:
             self.closed = True
-            await close_connection(self.connection)
+            closing = asyncio.create_task(close_connection(self.connection))
+            try:
+                await asyncio.shield(closing)
+            except asyncio.CancelledError:
+                await closing
+                raise
 
 
 class LoginLimiter:
@@ -76,9 +83,10 @@ class SessionStore:
             raise session_error()
         return session
 
-    async def login(self, username, password):
-        with auth_stage("expired_session_cleanup"):
-            await self.cleanup()
+    async def login(self, username, password, destination=None, profile=None, *, cleanup=True):
+        if cleanup:
+            with auth_stage("expired_session_cleanup"):
+                await self.cleanup()
         if (
             len(self.sessions) + self.pending_logins >= self.settings.max_sessions
             or self.pending_logins >= self.settings.max_login_concurrency
@@ -90,7 +98,10 @@ class SessionStore:
             )
         self.pending_logins += 1
         try:
-            connection, identity = await self.gateway.connect(username, password)
+            if destination is None:
+                connection, identity = await self.gateway.connect(username, password)
+            else:
+                connection, identity = await self.gateway.connect(username, password, destination)
             now = self.clock()
             with auth_stage("session_register"):
                 session = Session(
@@ -100,11 +111,47 @@ class SessionStore:
                     identity,
                     now,
                     now,
+                    destination=destination or self.settings.approved_destinations[0],
+                    profile=profile,
                 )
                 self.sessions[session.token] = session
             return session
         finally:
             self.pending_logins -= 1
+
+    async def switch(self, token, username, password, destination, profile=None):
+        await self.cleanup()
+        old = self.get(token)
+        try:
+            await asyncio.wait_for(old.lock.acquire(), self.settings.query_timeout_seconds)
+        except TimeoutError:
+            raise AppError(
+                409, "session_busy", "Another request is running. Wait before switching."
+            ) from None
+        new = None
+        try:
+            self.get(token)
+            old.touched = self.clock()
+            # Pending work must be resolved explicitly; switching never implicitly commits it.
+            if old.connection.transaction_in_progress:
+                raise AppError(
+                    409,
+                    "transaction_pending",
+                    "Commit or roll back pending changes before switching connections.",
+                )
+            new = await self.login(username, password, destination, profile, cleanup=False)
+            if not old.active or self.expired(old):
+                raise session_error()
+            self.sessions.pop(token, None)
+            old.active = False
+            await old.close()
+            return new
+        except BaseException:
+            if new is not None:
+                await self.revoke(new.token)
+            raise
+        finally:
+            old.lock.release()
 
     async def revoke(self, token):
         session = self.sessions.pop(token, None)
