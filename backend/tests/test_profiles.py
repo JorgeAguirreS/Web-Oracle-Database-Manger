@@ -46,6 +46,26 @@ def test_configuration_supports_multiple_explicit_targets_and_rejects_duplicate_
         Settings(oracle_destinations=[targets[0], targets[0]])
 
 
+def test_destination_json_environment_overrides_dotenv_without_using_legacy_target(
+    tmp_path, monkeypatch
+):
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    path = tmp_path / ".env"
+    first = {
+        "id": "file",
+        "label": "File target",
+        "host": "127.0.0.2",
+        "port": 1522,
+        "service": "FILE",
+    }
+    path.write_text("ORACLE_DESTINATIONS=" + json.dumps([first]), encoding="utf-8")
+    assert Settings.from_env(path).approved_destinations[0].id == "file"
+    second = {**first, "id": "process", "service": "PROCESS"}
+    monkeypatch.setenv("ORACLE_DESTINATIONS", json.dumps([second, first]))
+    assert [d.id for d in Settings.from_env(path).approved_destinations] == ["process", "file"]
+
+
 def test_private_crud_revision_checks_and_no_credential_fields(client, app, gateway):
     auth = headers(client)
     assert (

@@ -1,5 +1,5 @@
 import logging
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from conftest import FakeConnection, login
@@ -118,3 +118,41 @@ def test_comparison_does_not_repeat_failed_credentials(monkeypatch):
     monkeypatch.setattr(diagnose_auth.subprocess, "run", run)
     assert diagnose_auth.main() == 2
     run.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", ["sync", "async", "application"])
+async def test_all_authentication_probes_use_the_approved_default_destination(monkeypatch, mode):
+    from app import diagnose_auth
+    from app.profiles import Destination
+
+    settings = Settings(
+        oracle_destinations=[
+            Destination(
+                id="approved",
+                label="Approved",
+                host="127.0.0.2",
+                port=1522,
+                service="OTHER",
+            )
+        ]
+    )
+    identity = ("STUDENT", "STUDENT", "OTHER", "DB", None)
+    if mode == "sync":
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value.fetchone.return_value = identity
+        connect = Mock(return_value=connection)
+        monkeypatch.setattr("oracledb.connect", connect)
+        diagnose_auth.sync_probe(settings, "student", "test-only")
+        connection.close.assert_called_once()
+    else:
+        connection = FakeConnection([[], [identity]])
+        connect = AsyncMock(return_value=connection)
+        monkeypatch.setattr("oracledb.connect_async", connect)
+        await diagnose_auth.async_probe(settings, "student", "test-only", mode)
+        connection.close.assert_awaited_once()
+    parameters = connect.call_args.kwargs
+    assert (parameters["host"], parameters["port"], parameters["service_name"]) == (
+        "127.0.0.2",
+        1522,
+        "OTHER",
+    )

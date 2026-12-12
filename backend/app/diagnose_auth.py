@@ -18,15 +18,16 @@ from .sessions import SessionStore
 
 
 def sync_probe(settings, username, password):
+    destination = settings.approved_destinations[0]
     connection = None
     try:
         with auth_stage("oracle_connect_sync"):
             connection = oracledb.connect(
                 user=username,
                 password=password,
-                host=settings.oracle_host,
-                port=settings.oracle_port,
-                service_name=settings.oracle_service,
+                host=destination.host,
+                port=destination.port,
+                service_name=destination.service,
                 tcp_connect_timeout=settings.connect_timeout_seconds,
                 retry_count=0,
                 stmtcachesize=10,
@@ -49,6 +50,7 @@ def sync_probe(settings, username, password):
 
 async def async_probe(settings, username, password, mode):
     log_runtime(settings)
+    destination = settings.approved_destinations[0]
     if mode == "application":
         store = SessionStore(settings, OracleGateway(settings))
         try:
@@ -63,9 +65,9 @@ async def async_probe(settings, username, password, mode):
                 connection = await oracledb.connect_async(
                     user=username,
                     password=password,
-                    host=settings.oracle_host,
-                    port=settings.oracle_port,
-                    service_name=settings.oracle_service,
+                    host=destination.host,
+                    port=destination.port,
+                    service_name=destination.service,
                     tcp_connect_timeout=settings.connect_timeout_seconds,
                     retry_count=0,
                     stmtcachesize=10,
