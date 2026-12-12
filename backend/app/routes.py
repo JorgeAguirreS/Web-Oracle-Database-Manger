@@ -55,7 +55,12 @@ BoundToken = Annotated[str, Depends(bound_session_token)]
 
 
 def session_payload(session):
-    return {"user": session.identity, "csrf_token": session.csrf_token, "connected": True}
+    return {
+        "user": session.identity,
+        "csrf_token": session.csrf_token,
+        "connected": True,
+        "transaction_pending": bool(getattr(session.connection, "transaction_in_progress", False)),
+    }
 
 
 @router.get("/health")

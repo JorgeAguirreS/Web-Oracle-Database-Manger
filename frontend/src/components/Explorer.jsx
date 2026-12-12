@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import TableDetails from "./TableDetails.jsx";
+import DatabaseTools from "./DatabaseTools.jsx";
+import ConfirmAction from "./ConfirmAction.jsx";
 import { Brand, Loading, Notice } from "./Status.jsx";
 
 export default function Explorer({
@@ -15,6 +17,21 @@ export default function Explorer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [mode, setMode] = useState("tables");
+  const [pending, setPending] = useState(session.transaction_pending ?? false);
+  const [busy, setBusy] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [ddlSelection, setDdlSelection] = useState("");
+
+  useEffect(() => {
+    if (pending === false && !busy) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending, busy]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +77,14 @@ export default function Explorer({
             {session.user.username}
             <span>@ {session.user.service}</span>
           </span>
-          <button onClick={onLogout}>Log out</button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              pending !== false ? setConfirmLogout(true) : onLogout()
+            }
+          >
+            Log out
+          </button>
         </div>
       </header>
       <div className="workspace-body">
@@ -79,7 +103,7 @@ export default function Explorer({
               aria-label="Refresh table list"
               title="Refresh table list"
               onClick={refresh}
-              disabled={loading}
+              disabled={loading || busy}
             >
               ↻
             </button>
@@ -114,7 +138,11 @@ export default function Explorer({
                       selected === name ? "table-item selected" : "table-item"
                     }
                     aria-current={selected === name ? "page" : undefined}
-                    onClick={() => setSelected(name)}
+                    disabled={busy}
+                    onClick={() => {
+                      setSelected(name);
+                      setMode("tables");
+                    }}
                     title={name}
                   >
                     <span className="table-symbol" aria-hidden="true">
@@ -125,33 +153,88 @@ export default function Explorer({
                 ))}
               </nav>
             ))}
-          <div className="sidebar-footer">Your schema · Read-only access</div>
+          <div className="sidebar-footer">
+            Your schema · Oracle account permissions
+          </div>
         </aside>
         <main className="main-panel">
+          <nav className="workspace-tabs" aria-label="Workspace tools">
+            {[
+              ["tables", "Table explorer"],
+              ["sql", "SQL editor"],
+              ["table", "Create table"],
+              ["view", "Create view"],
+              ["ddl", "DDL tools"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                disabled={busy}
+                aria-current={mode === key ? "page" : undefined}
+                onClick={() => setMode(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
           {message && <Notice>{message}</Notice>}
-          {selected ? (
-            <TableDetails
-              key={selected}
-              name={selected}
-              sessionToken={session.csrf_token}
-              onSessionError={onSessionError}
-            />
-          ) : (
-            <div className="empty-state welcome">
-              <span className="empty-icon" aria-hidden="true">
-                ▤
-              </span>
-              <p className="eyebrow">TABLE EXPLORER</p>
-              <h1>Select a table to inspect</h1>
-              <p>
-                Browse the tables in your schema, inspect column definitions,
-                <br className="desktop-break" /> and preview up to 200 records.
-              </p>
-              <span className="tag">Connected as {session.user.username}</span>
-            </div>
+          <DatabaseTools
+            mode={mode}
+            setMode={setMode}
+            session={session}
+            onError={onSessionError}
+            onMutation={refresh}
+            pending={pending}
+            onTransaction={setPending}
+            ddlSelection={ddlSelection}
+            onBusy={setBusy}
+          />
+          {mode === "tables" && (
+            <>
+              {selected ? (
+                <TableDetails
+                  key={selected}
+                  name={selected}
+                  sessionToken={session.csrf_token}
+                  onSessionError={onSessionError}
+                  onDdl={() => {
+                    setDdlSelection(`TABLE:${selected}`);
+                    setMode("ddl");
+                  }}
+                />
+              ) : (
+                <div className="empty-state welcome">
+                  <span className="empty-icon" aria-hidden="true">
+                    ▤
+                  </span>
+                  <p className="eyebrow">TABLE EXPLORER</p>
+                  <h1>Select a table to inspect</h1>
+                  <p>
+                    Browse the tables in your schema, inspect column
+                    definitions,
+                    <br className="desktop-break" /> and preview up to 200
+                    records.
+                  </p>
+                  <span className="tag">
+                    Connected as {session.user.username}
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>
+      {confirmLogout && (
+        <ConfirmAction
+          title="Log out and discard pending changes?"
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={onLogout}
+        >
+          <p>
+            Oracle will roll back uncommitted changes when this connection
+            closes. Previously committed DDL and DML remain permanent.
+          </p>
+        </ConfirmAction>
+      )}
     </div>
   );
 }

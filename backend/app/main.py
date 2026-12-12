@@ -14,6 +14,7 @@ from .routes import router
 from .runtime import require_compatible_event_loop
 from .security import SecurityMiddleware
 from .sessions import LoginLimiter, SessionStore
+from .sql_routes import router as sql_router
 from .tables import TableRepository
 
 
@@ -84,6 +85,7 @@ def create_app(settings=None, gateway=None):
         )
 
     app.include_router(router)
+    app.include_router(sql_router)
     return app
 
 

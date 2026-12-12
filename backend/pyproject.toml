@@ -3,7 +3,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["live: opt-in read-only checks against real Oracle"]
+markers = ["live: opt-in Oracle integration; writes require a separate disposable-object opt-in"]
 
 [tool.ruff]
 target-version = "py311"

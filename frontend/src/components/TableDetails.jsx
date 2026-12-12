@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Loading, Notice } from "./Status.jsx";
 
-function Cell({ value }) {
+export function Cell({ value }) {
   if (value === null) return <span className="null-value">NULL</span>;
   if (typeof value === "object") {
     if (value.kind === "truncated")
@@ -30,7 +30,12 @@ function lengthLabel(column) {
   return column.data_type === "RAW" ? `${column.byte_length} bytes` : "—";
 }
 
-export default function TableDetails({ name, sessionToken, onSessionError }) {
+export default function TableDetails({
+  name,
+  sessionToken,
+  onSessionError,
+  onDdl,
+}) {
   const [state, setState] = useState({ loading: true });
   const [revision, setRevision] = useState(0);
 
@@ -64,9 +69,12 @@ export default function TableDetails({ name, sessionToken, onSessionError }) {
           <h1>{name}</h1>
           <p className="muted">Structure and data from your Oracle schema.</p>
         </div>
-        <button onClick={refresh} disabled={loading}>
-          ↻ <span>Refresh table</span>
-        </button>
+        <div className="action-row">
+          {onDdl && <button onClick={onDdl}>View DDL</button>}
+          <button onClick={refresh} disabled={loading}>
+            ↻ <span>Refresh table</span>
+          </button>
+        </div>
       </div>
       {loading && <Loading>Loading table structure and records…</Loading>}
       {error && <Notice>{error}</Notice>}

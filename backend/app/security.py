@@ -54,7 +54,9 @@ class SecurityMiddleware:
                 if message["type"] == "http.disconnect":
                     return
                 body.extend(message.get("body", b""))
-                if len(body) > 8192:
+                # Login remains small. SQL JSON can contain escaped scripts and bind values.
+                limit = 524288 if scope["path"].startswith(("/api/sql/", "/api/objects/")) else 8192
+                if len(body) > limit:
                     return await reject(413, "request_too_large", "The request body is too large.")
                 if not message.get("more_body"):
                     break

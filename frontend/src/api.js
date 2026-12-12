@@ -95,4 +95,28 @@ export const api = {
       signal,
       sessionToken,
     }),
+  prepareSql: (body, token) => mutate("/sql/prepare", body, token),
+  executeSql: (body, token) => mutate("/sql/execute", body, token),
+  transactionStatus: (sessionToken, signal) =>
+    request("/sql/transaction", { sessionToken, signal }),
+  transaction: (action, token) =>
+    mutate("/sql/transaction", { action, confirmed: true }, token),
+  previewObject: (body, token) => mutate("/objects/preview", body, token),
+  createObject: (body, token) => mutate("/objects/create", body, token),
+  objects: (sessionToken, signal) =>
+    request("/objects", { sessionToken, signal }),
+  ddl: (name, kind, sessionToken, signal) =>
+    request(`/objects/ddl?${new URLSearchParams({ name, kind })}`, {
+      sessionToken,
+      signal,
+    }),
 };
+
+function mutate(path, body, token) {
+  return request(path, {
+    method: "POST",
+    body,
+    csrfToken: token,
+    sessionToken: token,
+  });
+}
