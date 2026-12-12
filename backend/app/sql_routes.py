@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
 
+from .browsing import BrowseInput, browse_table
 from .errors import AppError
 from .object_models import ObjectDefinition
 from .objects import ObjectRepository
@@ -26,6 +27,14 @@ async def mutation_token(request: Request, token: BoundToken):
 
 
 MutationToken = Annotated[str, Depends(mutation_token)]
+
+
+@router.post("/tables/browse")
+async def table_page(body: BrowseInput, request: Request, token: MutationToken):
+    # Read-only POST keeps potentially sensitive filter values out of URLs/access logs.
+    async with request.app.state.sessions.use(token) as session:
+        result = await browse_table(session.connection, session.identity["schema"], body)
+    return result
 
 
 @router.post("/sql/prepare")
@@ -93,7 +102,19 @@ async def object_ddl(
     request: Request,
     token: BoundToken,
     name: Annotated[str, Query(min_length=1, max_length=128)],
-    kind: Literal["TABLE", "VIEW"],
+    kind: Literal[
+        "TABLE",
+        "VIEW",
+        "PROCEDURE",
+        "FUNCTION",
+        "PACKAGE",
+        "PACKAGE BODY",
+        "INDEX",
+        "SEQUENCE",
+        "TRIGGER",
+        "USER",
+        "TABLESPACE",
+    ],
 ):
     async with request.app.state.sessions.use(token) as session:
         result = await objects.ddl(session.connection, session.identity["schema"], name, kind)

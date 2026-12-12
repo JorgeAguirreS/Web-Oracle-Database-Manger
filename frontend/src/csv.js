@@ -33,7 +33,10 @@ export function downloadCsv(preview, statement) {
   link.href = url;
   link.download = `query-${statement}.csv`;
   document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }

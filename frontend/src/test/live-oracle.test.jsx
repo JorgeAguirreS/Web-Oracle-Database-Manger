@@ -89,7 +89,7 @@ it.skipIf(!enabled)(
       const detailCount = () =>
         calls.filter(
           (call) =>
-            call.path.startsWith("/api/tables/detail?") && call.status === 200,
+            call.path === "/api/tables/browse" && call.status === 200,
         ).length;
       expect(detailCount()).toBe(1);
       fireEvent.click(screen.getByRole("button", { name: /Refresh table$/ }));

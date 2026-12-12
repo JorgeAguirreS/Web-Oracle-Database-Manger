@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Loading, Notice } from "./Status.jsx";
+import BrowseControls from "./BrowseControls.jsx";
+
+const defaultBrowsing = () => ({
+  offset: 0,
+  limit: 200,
+  filters: [],
+  sort_column: null,
+  direction: "ASC",
+});
 
 export function Cell({ value }) {
   if (value === null) return <span className="null-value">NULL</span>;
@@ -38,27 +47,42 @@ export default function TableDetails({
 }) {
   const [state, setState] = useState({ loading: true });
   const [revision, setRevision] = useState(0);
+  const [options, setOptions] = useState(defaultBrowsing);
+  const [draft, setDraft] = useState(defaultBrowsing);
 
   useEffect(() => {
     const controller = new AbortController();
     api
-      .detail(name, sessionToken, controller.signal)
+      .browse(name, options, sessionToken, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setState({ data, loading: false });
       })
       .catch((error) => {
         if (!controller.signal.aborted && !onSessionError(error))
-          setState({ error: error.message, loading: false });
+          setState((previous) => ({
+            columns: previous.columns,
+            error: error.message,
+            loading: false,
+          }));
       });
     return () => controller.abort();
-  }, [name, sessionToken, revision, onSessionError]);
+  }, [name, sessionToken, revision, options, onSessionError]);
 
   function refresh() {
-    setState({ loading: true });
+    setState((previous) => ({
+      loading: true,
+      columns: previous.data?.columns || previous.columns,
+    }));
+    setOptions((previous) => ({ ...previous, offset: 0 }));
     setRevision((value) => value + 1);
   }
 
   const { data, loading, error } = state;
+  const columns = data?.columns || state.columns;
+  function apply(next) {
+    setState({ loading: true, columns });
+    setOptions(next);
+  }
   return (
     <>
       <div className="detail-heading">
@@ -78,6 +102,21 @@ export default function TableDetails({
       </div>
       {loading && <Loading>Loading table structure and records…</Loading>}
       {error && <Notice>{error}</Notice>}
+      {columns && (
+        <BrowseControls
+          columns={columns}
+          draft={draft}
+          setDraft={setDraft}
+          disabled={loading}
+          supported={data?.preview.paging_supported !== false}
+          onApply={() => apply({ ...draft, offset: 0 })}
+          onReset={() => {
+            const reset = defaultBrowsing();
+            setDraft(reset);
+            apply(reset);
+          }}
+        />
+      )}
       {data && (
         <>
           <section className="data-panel" aria-labelledby="structure-title">
@@ -164,7 +203,9 @@ export default function TableDetails({
                   <tbody>
                     {data.preview.rows.map((row, index) => (
                       <tr key={index}>
-                        <td className="row-number">{index + 1}</td>
+                        <td className="row-number">
+                          {(data.preview.offset || 0) + index + 1}
+                        </td>
                         {row.map((value, columnIndex) => (
                           <td
                             className="data-cell"
@@ -180,10 +221,14 @@ export default function TableDetails({
               </div>
             ) : (
               <div className="empty-state small">
-                <h3>This table has no rows</h3>
+                <h3>
+                  {options.filters.length || options.offset
+                    ? "No rows match this page"
+                    : "This table has no rows"}
+                </h3>
                 <p>
                   Column structure is available above. Refresh to check for new
-                  records.
+                  records, or reset your filters and page.
                 </p>
               </div>
             )}
@@ -193,8 +238,51 @@ export default function TableDetails({
                   ? `Showing ${data.preview.limit} rows. More rows are available.`
                   : `${data.preview.rows.length} ${data.preview.rows.length === 1 ? "row" : "rows"} returned.`}
               </span>
-              <span>Unordered preview · Up to {data.preview.limit} rows</span>
+              <span>
+                {data.preview.ordering || "Bounded preview"} · Up to{" "}
+                {data.preview.limit} rows
+              </span>
             </div>
+            {data.preview.paging_supported !== false && (
+              <div className="page-controls action-row">
+                <button
+                  disabled={options.offset === 0}
+                  onClick={() =>
+                    apply({
+                      ...options,
+                      offset: Math.max(0, options.offset - options.limit),
+                    })
+                  }
+                >
+                  Previous records
+                </button>
+                <span>
+                  Page {Math.floor(options.offset / options.limit) + 1}
+                </span>
+                <button
+                  disabled={
+                    !data.preview.has_more ||
+                    options.offset + options.limit >
+                      (data.preview.max_offset ?? 10000)
+                  }
+                  onClick={() =>
+                    apply({
+                      ...options,
+                      offset: options.offset + options.limit,
+                    })
+                  }
+                >
+                  Next records
+                </button>
+                {data.preview.has_more &&
+                  options.offset + options.limit >
+                    (data.preview.max_offset ?? 10000) && (
+                    <span>
+                      Browsing limit reached. Narrow the filters to continue.
+                    </span>
+                  )}
+              </div>
+            )}
             <p className="preview-note">
               Long values are limited to{" "}
               {data.preview.cell_limit.toLocaleString()} characters and marked

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { highlightSql } from "../sqlHighlight.js";
 
 export function SqlTokens({ value }) {
@@ -29,6 +29,26 @@ export default function SqlText({
   maxLength = 65536,
 }) {
   const highlighted = useRef(null);
+  const editor = useRef(null);
+  function synchronize() {
+    const input = editor.current;
+    const pre = highlighted.current;
+    if (!input || !pre) return;
+    // Match the textarea's content viewport, excluding native scrollbar space.
+    pre.style.width = `${input.clientWidth + 2}px`;
+    pre.style.height = `${input.clientHeight + 2}px`;
+    pre.scrollTop = input.scrollTop;
+    pre.scrollLeft = input.scrollLeft;
+  }
+  useLayoutEffect(() => {
+    synchronize();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(synchronize);
+    if (editor.current) observer?.observe(editor.current);
+    return () => observer?.disconnect();
+  }, [value]);
   return (
     <div className="highlight-editor">
       <pre ref={highlighted} aria-hidden="true">
@@ -36,6 +56,7 @@ export default function SqlText({
         {"\n"}
       </pre>
       <textarea
+        ref={editor}
         id={id}
         className="code-editor highlighted-input"
         value={value}
@@ -47,10 +68,7 @@ export default function SqlText({
         wrap="off"
         autoCapitalize="none"
         autoComplete="off"
-        onScroll={(event) => {
-          highlighted.current.scrollTop = event.currentTarget.scrollTop;
-          highlighted.current.scrollLeft = event.currentTarget.scrollLeft;
-        }}
+        onScroll={synchronize}
       />
     </div>
   );

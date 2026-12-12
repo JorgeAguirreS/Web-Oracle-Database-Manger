@@ -85,8 +85,12 @@ beforeEach(() => {
       }),
   };
   fetchMock = vi.fn((path, options) => {
-    if (!handlers[path]) throw new Error(`Unexpected API request: ${path}`);
-    return Promise.resolve(handlers[path](options));
+    const fixture =
+      path === "/api/tables/browse"
+        ? `/api/tables/detail?name=${JSON.parse(options.body).name}`
+        : path;
+    if (!handlers[fixture]) throw new Error(`Unexpected API request: ${path}`);
+    return Promise.resolve(handlers[fixture](options));
   });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -121,9 +125,10 @@ describe("workspace API integration", () => {
     );
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     const call = fetchMock.mock.calls.find(
-      ([path]) => path === "/api/tables/detail?name=EMPLOYEES",
+      ([path]) => path === "/api/tables/browse",
     );
     expect(call[1].headers["X-Session-Token"]).toBe("csrf-test");
+    expect(call[1].headers["X-CSRF-Token"]).toBe("csrf-test");
     expect(
       screen.getByRole("button", { name: "Retry connection check" }),
     ).toBeInTheDocument();
@@ -145,9 +150,7 @@ describe("workspace API integration", () => {
     await user.click(screen.getByRole("button", { name: /Refresh table$/ }));
     await screen.findByText("123456789012345678901234567890");
     expect(
-      fetchMock.mock.calls.filter(([path]) =>
-        path.includes("detail?name=EMPLOYEES"),
-      ),
+      fetchMock.mock.calls.filter(([path]) => path === "/api/tables/browse"),
     ).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Log out" }));
     expect(

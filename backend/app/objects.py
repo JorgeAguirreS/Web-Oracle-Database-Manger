@@ -1,4 +1,4 @@
-"""Logical TABLE/VIEW DDL from documented Oracle dictionary views.
+"""Logical object DDL from documented Oracle dictionary views.
 
 This is not a physical backup: storage, grants, triggers and independent indexes
 are separate objects. Unsupported table features fail explicitly rather than
@@ -14,7 +14,8 @@ from .tables import quote_identifier
 DDL_LIMIT = 262144
 OBJECTS_SQL = """
 SELECT object_name, object_type FROM user_objects
-WHERE object_type IN ('TABLE', 'VIEW') AND generated = 'N'
+WHERE object_type IN ('TABLE', 'VIEW', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY', 'INDEX')
+AND generated = 'N' AND subobject_name IS NULL
 ORDER BY object_type, object_name
 """
 TABLE_SQL = """
@@ -107,26 +108,161 @@ class ObjectRepository:
             }
 
     async def ddl(self, connection, schema, name, kind):
-        sql = await (
-            self.table_ddl(connection, schema, name)
-            if kind == "TABLE"
-            else self.view_ddl(connection, schema, name)
-        )
-        if len(sql) > DDL_LIMIT:
+        if kind in {"TABLE", "VIEW"}:
+            sql = await (
+                self.table_ddl(connection, schema, name)
+                if kind == "TABLE"
+                else self.view_ddl(connection, schema, name)
+            )
+            notes = [
+                "Logical creation DDL for this table or view, including its constraints.",
+                "Storage settings, data, grants, triggers and independent indexes are excluded. "
+                "This is not a database backup.",
+                "Referenced tables must exist before foreign keys can be recreated. "
+                "Review names before executing exported SQL.",
+            ]
+        elif kind in {"PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY"}:
+            sql = await self.source_ddl(connection, schema, name, kind)
+            notes = [
+                "Stored PL/SQL source and editionability are preserved. CREATE OR REPLACE can "
+                "replace an existing object; review before execution.",
+                "Export a package specification and body separately; execute the specification "
+                "first. Referenced objects must exist.",
+                "Grants, compiler settings and runtime state are not exported. Conditional "
+                "compilation, wrapped/external source and invalid objects are unsupported.",
+            ]
+        elif kind == "INDEX":
+            sql = await self.index_ddl(connection, schema, name)
+            notes = [
+                "Logical DDL for an independent, ordinary B-tree index: table, ordered columns, "
+                "uniqueness and visibility.",
+                "Physical storage, compression, parallelism, logging and statistics are not "
+                "reconstructed. The target table must already exist.",
+                "Constraint-backed, generated, function-based, descending, partitioned, bitmap, "
+                "reverse, domain and specialized indexes are unsupported.",
+            ]
+        else:
+            unsupported("DDL generation is not supported for this object type.")
+        if len(sql.encode("utf-8")) > DDL_LIMIT:
             unsupported("This object definition exceeds the 256 KiB DDL export limit.")
         return {
             "name": name,
             "kind": kind,
             "sql": sql,
             "source": "Oracle dictionary views",
-            "notes": [
-                "Logical creation DDL for this table or view, including its constraints.",
-                "Storage settings, data, grants, triggers and independent indexes are excluded. "
-                "This is not a database backup.",
-                "Referenced tables must exist before foreign keys can be recreated. "
-                "Review names before executing exported SQL.",
-            ],
+            "notes": notes,
         }
+
+    async def source_ddl(self, connection, schema, name, kind):
+        with connection.cursor() as cursor:
+            binds = {"name": name, "kind": kind}
+            await cursor.execute(
+                "SELECT status, editionable, sharing, oracle_maintained FROM user_objects "
+                "WHERE object_name = :name AND object_type = :kind",
+                binds,
+            )
+            obj = await cursor.fetchone()
+            if not obj:
+                raise AppError(
+                    404, "object_not_found", "This stored object no longer exists in your schema."
+                )
+            if obj[0] != "VALID" or obj[1] not in {"Y", "N"} or obj[2:] != ("NONE", "N"):
+                unsupported(
+                    "Only valid, local, user-maintained PL/SQL definitions can be exported."
+                )
+            cursor.arraysize = 25
+            cursor.prefetchrows = 0
+            # A running byte sum bounds data in Oracle even if source changes concurrently.
+            await cursor.execute(
+                "SELECT line, CASE WHEN source_bytes <= :size_limit THEN text END, source_bytes "
+                "FROM (SELECT line, text, SUM(NVL(LENGTHB(text),0)) "
+                "OVER (ORDER BY line) source_bytes "
+                "FROM user_source WHERE name = :name AND type = :kind) "
+                "ORDER BY line FETCH FIRST 10001 ROWS ONLY",
+                {**binds, "size_limit": DDL_LIMIT},
+            )
+            source_rows = await cursor.fetchmany(10001)
+        if (
+            not source_rows
+            or len(source_rows) > 10000
+            or any(r[2] > DDL_LIMIT for r in source_rows)
+        ):
+            unsupported("The stored source is missing or exceeds the bounded export size.")
+        if [int(r[0]) for r in source_rows] != list(range(1, len(source_rows) + 1)):
+            unsupported("The stored source is incomplete. Refresh before exporting.")
+        source = "".join(row[1] or "" for row in source_rows).strip()
+        parts = tokens(source)
+        words = kind.split()
+        if [p.text for p in parts[: len(words)]] != words or len(parts) <= len(words) + 1:
+            unsupported("This source header cannot be reconstructed reliably.")
+        # Reject compilation-sensitive/opaque source rather than silently changing its meaning.
+        if any(p.text in {"WRAPPED", "LANGUAGE"} and p.kind == "word" for p in parts) or any(
+            p.text == "$" for p in parts
+        ):
+            unsupported("Wrapped, external and conditional-compilation source is not supported.")
+        token = parts[len(words)]
+
+        def identifier(part):
+            original = source[part.start : part.end]
+            return (
+                original[1:-1].replace('""', '"') if original.startswith('"') else original.upper()
+            )
+
+        end = token.end
+        actual = identifier(token)
+        if parts[len(words) + 1].text == "." and len(parts) > len(words) + 2:
+            if actual != schema:
+                unsupported("The stored source owner differs from the verified schema.")
+            token_name = parts[len(words) + 2]
+            actual, end = identifier(token_name), token_name.end
+        if actual != name:
+            unsupported("The stored source name differs from the verified object identity.")
+        target = quote_identifier(schema) + "." + quote_identifier(name)
+        source = source[: token.start] + target + source[end:]
+        edition = "EDITIONABLE" if obj[1] == "Y" else "NONEDITIONABLE"
+        return f"CREATE OR REPLACE {edition} {source}\n/\n"
+
+    async def index_ddl(self, connection, schema, name):
+        metadata = await rows(
+            connection,
+            """SELECT index_name, index_type, table_owner, table_name,
+            uniqueness, partitioned, generated, secondary, join_index, status, visibility,
+            (SELECT COUNT(*) FROM user_constraints c WHERE c.index_name = i.index_name)
+            FROM user_indexes i WHERE index_name = :name""",
+            name,
+        )
+        if not metadata:
+            raise AppError(404, "object_not_found", "This index no longer exists in your schema.")
+        index = metadata[0]
+        if (
+            index[1] != "NORMAL"
+            or index[4] not in {"UNIQUE", "NONUNIQUE"}
+            or index[5:10] != ("NO", "N", "N", "NO", "VALID")
+            or index[10] not in {"VISIBLE", "INVISIBLE"}
+            or index[11]
+        ):
+            unsupported(
+                "Only valid independent ordinary B-tree indexes are supported; "
+                "specialized and constraint-backed indexes are excluded."
+            )
+        columns = await rows(
+            connection,
+            """SELECT c.column_name, c.descend, t.hidden_column, t.virtual_column
+            FROM all_ind_columns c LEFT JOIN all_tab_cols t ON t.owner = c.table_owner
+            AND t.table_name = c.table_name AND t.column_name = c.column_name
+            WHERE c.index_name = :name AND c.index_owner = USER ORDER BY c.column_position""",
+            name,
+        )
+        if not columns or any(c[1:] != ("ASC", "NO", "NO") for c in columns):
+            unsupported(
+                "Descending, expression, hidden/virtual or unavailable index columns "
+                "are unsupported."
+            )
+        target = quote_identifier(schema) + "." + quote_identifier(index[0])
+        table = quote_identifier(index[2]) + "." + quote_identifier(index[3])
+        unique = "UNIQUE " if index[4] == "UNIQUE" else ""
+        fields = ", ".join(quote_identifier(c[0]) for c in columns)
+        return f"CREATE {unique}INDEX {target} ON {table} ({fields}) {index[10]};\n"
 
     async def table_ddl(self, connection, schema, name):
         tables = await rows(connection, TABLE_SQL, name)
