@@ -3,6 +3,8 @@ import { api } from "../api.js";
 import TableDetails from "./TableDetails.jsx";
 import DatabaseTools from "./DatabaseTools.jsx";
 import ConfirmAction from "./ConfirmAction.jsx";
+import ObjectExplorer from "./ObjectExplorer.jsx";
+import ConnectionProfiles from "./ConnectionProfiles.jsx";
 import { Brand, Loading, Notice } from "./Status.jsx";
 
 export default function Explorer({
@@ -10,6 +12,8 @@ export default function Explorer({
   onLogout,
   onSessionError,
   message,
+  onSwitch,
+  onUncertainSwitch,
 }) {
   const [tables, setTables] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -165,6 +169,8 @@ export default function Explorer({
               ["table", "Create table"],
               ["view", "Create view"],
               ["ddl", "DDL tools"],
+              ["catalog", "Object explorer"],
+              ["profiles", "Connections"],
             ].map(([key, label]) => (
               <button
                 key={key}
@@ -188,6 +194,23 @@ export default function Explorer({
             ddlSelection={ddlSelection}
             onBusy={setBusy}
           />
+          {mode === "catalog" && (
+            <ObjectExplorer
+              token={session.csrf_token}
+              onError={onSessionError}
+            />
+          )}
+          {mode === "profiles" && (
+            <ConnectionProfiles
+              session={session}
+              pending={pending}
+              onBusy={setBusy}
+              onError={onSessionError}
+              onSwitch={onSwitch}
+              onUncertain={onUncertainSwitch}
+              onResolve={() => setMode("sql")}
+            />
+          )}
           {mode === "tables" && (
             <>
               {selected ? (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Loading, Notice } from "./Status.jsx";
+import SqlText from "./SqlText.jsx";
 
 export default function DdlTools({
   token,
@@ -128,12 +129,11 @@ export default function DdlTools({
             you execute it.
           </p>
           <label htmlFor="generated-ddl">Creation DDL</label>
-          <textarea
+          <SqlText
             id="generated-ddl"
-            className="code-editor"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            spellCheck="false"
+            maxLength={262144}
           />
           <div className="action-row">
             <button onClick={copy}>Copy DDL</button>

@@ -110,6 +110,45 @@ export const api = {
       sessionToken,
       signal,
     }),
+  catalog: (category, options, sessionToken, signal) =>
+    request(`/catalog/${category}?${new URLSearchParams(options)}`, {
+      sessionToken,
+      signal,
+    }),
+  objectDetail: (category, options, sessionToken, signal) =>
+    request(`/catalog/${category}/detail?${new URLSearchParams(options)}`, {
+      sessionToken,
+      signal,
+    }),
+  viewPreview: (options, sessionToken, signal) =>
+    request(`/catalog/views/preview?${new URLSearchParams(options)}`, {
+      sessionToken,
+      signal,
+    }),
+  profiles: (sessionToken, signal) =>
+    request("/profiles", { sessionToken, signal }),
+  saveProfile: (body, token, id) =>
+    request(id ? `/profiles/${id}` : "/profiles", {
+      method: id ? "PUT" : "POST",
+      body,
+      csrfToken: token,
+      sessionToken: token,
+    }),
+  deleteProfile: (profile, token) =>
+    request(`/profiles/${profile.id}`, {
+      method: "DELETE",
+      body: { revision: profile.revision, confirmed: true },
+      csrfToken: token,
+      sessionToken: token,
+    }),
+  switchConnection: (body, token) =>
+    request("/auth/switch", {
+      method: "POST",
+      body,
+      csrfToken: token,
+      sessionToken: token,
+      timeoutMs: timeouts.login_ms,
+    }),
 };
 
 function mutate(path, body, token) {

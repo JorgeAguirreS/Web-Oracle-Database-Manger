@@ -119,6 +119,9 @@ class TableRepository:
 
     async def inspect(self, connection, schema, table_name):
         trusted_name, columns = await self.columns(connection, table_name)
+        return await self.preview(connection, schema, trusted_name, columns)
+
+    async def preview(self, connection, schema, trusted_name, columns):
         if not columns:
             raise AppError(
                 409, "table_changed", "The table structure changed. Refresh and try again."

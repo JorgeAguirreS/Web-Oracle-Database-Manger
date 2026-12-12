@@ -1,8 +1,8 @@
 # Oracle Database Manager Web
 
-A React/Vite and FastAPI workspace for inspecting and administering Oracle Database through native SQL. Batch 1 provides real authentication, isolated sessions, and a table explorer. Batch 2 adds SQL scripts and transactions, visual table/view creation, and dictionary-based DDL generation, editing and export. Production code has no sample-data fallback.
+A React/Vite and FastAPI workspace for inspecting and administering Oracle Database through native SQL. Batch 1 provides real authentication, isolated sessions, and a table explorer. Batch 2 adds SQL scripts and transactions, visual table/view creation, and dictionary-based DDL generation, editing and export. Batch 3 adds the remaining object categories, private profiles for operator-approved destinations, SQL highlighting, query CSV export, and visual column reordering. Production code has no sample-data fallback.
 
-**Status:** Batch 1 and the supported Batch 2 workflows are implemented and tested against real Oracle, including React controls through Vite's proxy in DOM integration tests. DDL generation has the explicit object-feature limits below. Native-browser visual inspection remains pending. Nothing has been deployed to Azure. See [the project plan](docs/PROJECT_PLAN.md).
+**Status:** Batches 1–3 are implemented with automated regression and real Oracle checks. The verification section distinguishes backend integration from React integration and native-browser checks. DDL generation has the explicit object-feature limits below. Nothing has been deployed to Azure. See [the project plan](docs/PROJECT_PLAN.md).
 
 ## Run locally on Windows
 
@@ -40,7 +40,7 @@ Open **http://127.0.0.1:5173**. Vite proxies `/api` to localhost port 8000. Use 
 
 ## Use the explorer
 
-1. Enter the Oracle username and password. Connect verifies the authenticated session through `SYS_CONTEXT`, then issues an HttpOnly cookie.
+1. Select an approved connection and enter the Oracle username and password. Connect verifies the authenticated session through `SYS_CONTEXT`, then issues an HttpOnly cookie.
 2. Select a table from your schema. Filter names locally, refresh the list, or refresh the selected table's structure and records.
 3. Inspect position, type, nullability, character/byte length, precision, and scale. The full column structure comes from `USER_TAB_COLUMNS`.
 4. Preview up to 200 unordered rows. Oracle applies `ROWNUM <= :row_limit` with a bound value of 201; the extra row only detects additional records.
@@ -59,10 +59,45 @@ Use the workspace tabs after login:
 - **Scripts:** separate SQL with semicolons; terminate PL/SQL blocks with `/` on its own line. The scanner preserves comments, quoted identifiers, escaped strings, and Oracle `q`/`nq` quoting. Maximum 20 statements and 64 KiB UTF-8 SQL. Scripts stop at the first error and report each attempted statement's starting line, duration, row count or records, and sanitized Oracle code. The complete script shares `QUERY_TIMEOUT_SECONDS`; it is not a separate allowance for every statement.
 - **Transactions:** autocommit is off. Use confirmed **Commit** / **Roll back**, or COMMIT, ROLLBACK, SAVEPOINT and ROLLBACK TO in a confirmed script. The status comes from the actual connection. A failed statement does not automatically undo earlier successful statements. Logout, expiration, timeout, and shutdown close the connection and discard uncommitted changes. A browser reload restores the same transaction if its session remains valid. A lost HTTP response has an unknown execution outcome: check database state before retrying.
 - **DDL:** Oracle commits earlier pending work before syntactically valid DDL, including DDL that subsequently fails; successful DDL is permanent. Neither a later ROLLBACK nor logout reverses those commits. The forms and confirmation dialog show this warning. See [Oracle COMMIT semantics](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COMMIT.html).
-- **Create table / Create view:** define names and columns or a single SELECT definition, preview server-generated SQL, then confirm. Tables support Oracle scalar/LOB types, validated sizes, NUMBER precision/scale, timestamp fractional precision, nullability, and composite primary keys. Simple names become uppercase and are safely quoted. Existing objects are not replaced by the forms. Successful operations refresh the table list; created views are listed in **DDL tools**. Other object browsing remains Batch 3.
+- **Create table / Create view:** define names and columns or a single SELECT definition, preview server-generated SQL, then confirm. Tables support Oracle scalar/LOB types, validated sizes, NUMBER precision/scale, timestamp fractional precision, nullability, and composite primary keys. **Move up / Move down** preserves each column's complete definition and changes generated SQL and Oracle column order. Simple names become uppercase and are safely quoted. Existing objects are not replaced by the forms. Successful operations refresh the table list; views appear in **DDL tools** and **Object explorer**.
 - **DDL tools / View DDL:** select an owned table or view, inspect its actual logical definition, edit it, copy it, or export a `.sql` file. **Edit in SQL editor** transfers the edited text to the execution workflow. For modifications, enter ALTER or CREATE OR REPLACE SQL and review it before execution. Creating an existing object again will fail; exporting or editing text alone never changes Oracle.
 
 SELECT results are limited by an Oracle-side wrapper to 201 rows fetched / 200 displayed, with at most 64 selected columns, 500 displayed characters per cell, and an approximately one-million-character result budget shared by the script. Long cells are marked. Numbers retain decimal precision. SQL-editor timestamps use the driver's Python datetime precision (microseconds); use `TO_CHAR(..., 'YYYY-MM-DD"T"HH24:MI:SS.FF9')` when all nine fractional digits are needed. BLOB/BFILE contents are not read; LONG, native JSON, VECTOR and object result types must first be converted to bounded scalar expressions in SQL. Result errors leave an otherwise healthy session usable.
+
+Editors use a small Oracle-aware syntax highlighter, including comments, quoted identifiers, strings, `q`/`nq` literals, binds and numbers. It leaves SQL unchanged and renders text safely; it is not a SQL parser or validator. **Export statement N CSV** downloads only that statement's displayed, bounded result. CSV uses UTF-8, quoted fields and CRLF records; NULL is `\N`, and truncated/unsupported values remain explicitly marked. Formula-like cells receive a leading apostrophe for spreadsheet safety. No additional Oracle query or unbounded export is performed. Spreadsheet import settings still determine numeric/date interpretation.
+
+## Remaining Oracle objects
+
+Open **Object explorer**, select a category, and choose **My schema** or **All accessible schemas** where applicable. Search is submitted explicitly; lists page through 100 objects. Select an object for details and refresh after changes made through SQL. All metadata comes from documented dictionary views using the current Oracle connection.
+
+| Category | Details |
+|---|---|
+| Views | Columns, SELECT definition, read-only/editioning properties, dependencies, separately requested bounded record preview |
+| Packages | Specification/body status, subprograms, arguments/return types, AUTHID, stored source, compilation diagnostics, dependencies |
+| Procedures/functions | Arguments/return types, AUTHID and routine properties, source, compilation diagnostics, dependencies |
+| Sequences | Increment, bounds, cache, cycle/order flags and dictionary LAST_NUMBER; inspection never calls NEXTVAL |
+| Triggers | Event/timing, target table, enabled status, WHEN condition, source, compilation diagnostics and dependencies |
+| Indexes | Type, uniqueness, target, status/statistics, ordered columns and function expressions; no rebuild or statistics collection |
+| Tablespaces | Visible storage properties, your quota/allocated segments and separately permission-controlled usage metrics |
+| Users | Visible account identity/details and permitted role/system grants; password columns and hashes are never queried |
+
+Schema objects use `ALL_*` views with ownership filters. Users and tablespaces try the appropriate `DBA_*` views, falling back to `ALL_USERS`, `USER_USERS` or `USER_TABLESPACES` only on Oracle permission/view-access errors. Restricted sections are labeled; an unavailable metric is not reported as zero. Other users' grants are not inferred. No elevated account is used and no user/tablespace is created by browsing.
+
+Detail sections show at most 200 rows, with a truncation notice. Stored source has next/previous pages of at most 200 lines and 65,536 characters, preserving whole lines; wrapped source stays wrapped. View definitions over the 64 KiB dictionary length limit are not fetched. View previews retain the table explorer's 200-row, 64-column and 500-character limits; views wider than 200 metadata columns report an explicit limitation. Statistics may be stale, and sequence LAST_NUMBER can be a cache boundary rather than the next or current value. Metadata inspection does not invoke stored programs; explicitly requesting view records executes its SELECT, whose functions use Oracle's normal semantics and privileges.
+
+## Approved destinations and private profiles
+
+The operator configures destinations server-side. Without `ORACLE_DESTINATIONS`, the existing `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE` and `DATABASE_LABEL` settings provide one destination with ID `default`, preserving existing local authentication. To enable multiple targets, set a JSON array in `backend/.env`, for example:
+
+```dotenv
+ORACLE_DESTINATIONS=[{"id":"local","label":"Local tunnel","host":"127.0.0.1","port":11521,"service":"FREEPDB1"},{"id":"second","label":"Second approved tunnel","host":"127.0.0.1","port":11522,"service":"FREEPDB1"}]
+```
+
+The second entry is only an example: its approved endpoint must exist before use. Each destination requires a unique ID, label, literal IPv4/IPv6 address, port and service. `localhost` normalizes to `127.0.0.1`; other DNS names, URL/DSN input, wildcard and multicast addresses are rejected to avoid DNS rebinding and ambiguous targets. There are at most 20 configured targets. Clients send only an approved ID; host/port/service updates are unavailable through the API. Restart the backend and reload the browser after operator configuration changes.
+
+After login, **Connections** creates, edits and deletes private bookmarks containing a label and destination reference. Profiles belong to the verified Oracle account at its origin endpoint; the same username at a different endpoint is a separate owner. Switch back to the origin to see its profiles. Usernames and passwords are not profile fields. Records persist atomically in `backend/data/connection-profiles.json` (ignored by Git), or `PROFILE_STORE_PATH`; ownership and endpoint fingerprints are hashes, not credentials. Protect the directory with the backend service account's filesystem permissions. New files use owner-only permissions on POSIX; Windows uses the directory ACL. Invalid stores fail startup rather than being overwritten. Limits are 20 profiles per owner and 500 total. One backend process must own the file.
+
+Profile edits/deletion use revisions to reject stale tabs, and deletion requires confirmation. Changing an allowlisted endpoint invalidates bookmarks pointing to its old fingerprint until explicitly reviewed. Existing connections retain their original destination/profile snapshot. Switching requires fresh credentials and explicit confirmation; the server rejects a stale profile revision or any pending transaction. Commit or roll back first. Failed authentication preserves the old connection; success closes it, rotates both session tokens and clears React's old buffers/results. Other sessions remain independent. A switch briefly needs two connections and therefore one free slot under `MAX_SESSIONS`. If the HTTP outcome is unknown, use **Retry connection check** before retrying. Passwords remain only in transient authentication memory and are cleared from the submitted form.
 
 ### DDL generation scope and academic decision
 
@@ -74,14 +109,16 @@ This is **not a backup tool**: data, physical storage, grants, triggers, and ind
 
 ## Configuration and security
 
-Configuration is loaded from `backend/.env`; actual environment variables take precedence. Restart the backend after changing configuration, then reload the browser. Public `/api/config` exposes the database label, configured service, and derived browser request budgets, not the host, port, or credentials.
+Configuration is loaded from `backend/.env`; actual environment variables take precedence. Restart the backend after changing configuration, then reload the browser. Public `/api/config` exposes approved destination IDs/labels/services and derived browser request budgets, not hosts, ports, or credentials. Private saved profiles require an authenticated, session-bound request.
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE` | `127.0.0.1`, `11521`, `FREEPDB1` | One server-approved Oracle destination |
+| `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE` | `127.0.0.1`, `11521`, `FREEPDB1` | Legacy destination when no JSON allowlist is configured |
 | `DATABASE_LABEL` | `Oracle Database Free` | Login display label |
+| `ORACLE_DESTINATIONS` | Unset | Optional JSON array of operator-approved targets, replacing the legacy destination |
+| `PROFILE_STORE_PATH` | Absolute `backend/data/connection-profiles.json` | Private non-secret bookmark store; one worker, protected filesystem directory |
 | `APP_ENV` | `development` | Production mode requires HTTPS settings |
-| `ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Exact origins allowed for POST requests; no trailing slash |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Exact origins allowed for state-changing requests; no trailing slash |
 | `COOKIE_SECURE` | `false` | Must be `true` under production HTTPS |
 | `SESSION_IDLE_SECONDS` | `1800` | Idle expiration, checked on requests and by the sweeper |
 | `SESSION_MAX_SECONDS` | `28800` | Absolute session lifetime and cookie maximum age |
@@ -94,7 +131,7 @@ Configuration is loaded from `backend/.env`; actual environment variables take p
 | `QUERY_TIMEOUT_SECONDS` | `15` | Separate session-initialization deadline; database operation and session-lock wait limit |
 | `AUTH_DIAGNOSTICS` | `false` | Safe stage timings in the backend console; no credentials or session tokens |
 
-Each web session owns one Oracle connection and an async lock. Oracle passwords are used only for connection establishment and are not retained by the session store. The application does not write them to disk, URLs, logs, or browser storage. Cookies contain only a random session ID, use `HttpOnly` and `SameSite=Strict`, and use the `__Host-` prefix when secure. CSRF protection requires an exact allowed Origin and JSON for POST, plus a session-bound `X-CSRF-Token` on logout and all SQL/object POST endpoints. Protected data and SQL/object requests also bind to the current session with `X-Session-Token`. Tokens are held in React memory. Protected responses are not cached. Late responses cannot populate a different selection/session.
+Each web session owns one Oracle connection and an async lock. Oracle passwords are used only for connection establishment and are not retained by the session store. The application does not write them to disk, URLs, logs, or browser storage. Cookies contain only a random session ID, use `HttpOnly` and `SameSite=Strict`, and use the `__Host-` prefix when secure. State-changing requests require an exact allowed Origin and JSON. Logout requires session-bound CSRF; SQL/object mutations, profile POST/PUT/DELETE and connection switching require both `X-CSRF-Token` and `X-Session-Token`. Protected data requests also bind to the current session with `X-Session-Token`. Tokens are held in React memory. Protected responses are not cached. Late responses cannot populate a different selection/session, and a late logout for an already replaced session cannot erase its replacement cookie.
 
 Oracle cursors are closed after operations. Connections close on logout, expiration, fatal database failures, timeouts, and application shutdown. Query results are discarded if logout or expiry occurred while a request was running. Invalid credentials, insufficient privileges, unavailable tables, network errors, and timeouts have distinct sanitized responses. Logs contain only error codes/types, never raw Oracle messages or SQL. Login request bodies remain limited to 8 KiB; SQL/object JSON bodies are limited to 512 KiB with tighter validated SQL, bind and definition limits.
 
@@ -112,7 +149,7 @@ To compare the working synchronous driver with the asynchronous driver and appli
 .\.venv\Scripts\python.exe -m app.diagnose_auth
 ```
 
-Enter credentials only at its hidden prompts. The command runs each comparison in a fresh process, changes only that connection's time zone, reads session identity, and closes it. It prints stage timings and error codes, never credentials, Oracle identity values, SQL, or tokens. It stops on the first failed probe to avoid repeating invalid credentials. A process watchdog also detects a blocked event loop. Share the complete printed diagnostic output, not credentials or packet traces.
+Enter credentials only at its hidden prompts. All three probes use the first approved destination, including when `ORACLE_DESTINATIONS` replaces the legacy settings. The command runs each comparison in a fresh process, changes only that connection's time zone, reads session identity, and closes it. It prints stage timings and error codes, never credentials, Oracle identity values, SQL, or tokens. It stops on the first failed probe to avoid repeating invalid credentials. A process watchdog also detects a blocked event loop. Share the complete printed diagnostic output, not credentials or packet traces.
 
 For the actual HTTP login, stop the old local backend with Ctrl+C and restart it from `backend`:
 
@@ -130,7 +167,7 @@ Interpret the last stage: `oracle_connect` identifies driver connection establis
 | Method and path | Access | Behavior |
 |---|---|---|
 | `GET /api/health` | Public | API status; Oracle is explicitly `not_checked` |
-| `GET /api/config` | Public | Non-secret service information |
+| `GET /api/config` | Public | Approved destination labels/IDs/services and browser timeout budgets |
 | `POST /api/auth/login` | Allowed Origin + JSON | Real Oracle credentials, identity verification, session cookie |
 | `GET /api/auth/me` | Session | Ping Oracle; return verified identity and CSRF token |
 | `POST /api/auth/logout` | Allowed Origin + JSON + CSRF for active session | Invalidate session and release connection |
@@ -144,6 +181,14 @@ Interpret the last stage: `oracle_connect` identifies driver connection establis
 | `POST /api/objects/create` | Same + confirmation | Generate and execute CREATE TABLE / VIEW |
 | `GET /api/objects` | Session + session binding | Owned tables/views available for DDL selection |
 | `GET /api/objects/ddl?name=...&kind=TABLE` | Session + session binding | Logical creation DDL; kind also supports `VIEW` |
+| `GET /api/catalog/{category}?scope=own&search=...&offset=0` | Session + session binding | Permission-filtered object list, 100 per page |
+| `GET /api/catalog/{category}/detail?name=...&owner=...&source_offset=0` | Session + session binding | Real metadata, source and permission notices |
+| `GET /api/catalog/views/preview?name=...&owner=...` | Session + session binding | Bounded view records |
+| `GET /api/profiles` | Session + session binding | This account's private profiles and approved targets |
+| `POST /api/profiles` | Session + Origin + JSON + both tokens | Save label/destination reference only |
+| `PUT /api/profiles/{id}` | Same + current revision | Edit owned profile, reject stale updates |
+| `DELETE /api/profiles/{id}` | Same + current revision + confirmation | Delete owned profile without affecting active sessions |
+| `POST /api/auth/switch` | Same + fresh credentials + confirmation | Approved destination or owned profile/current revision; reject pending transaction, rotate session on success |
 
 Errors have the shape `{"error":{"code":"...","message":"..."}}`. Table requests also send `X-Session-Token` using the in-memory CSRF token: an old tab cannot accidentally load a different user's tables after the shared cookie changes. A mismatch clears the workspace and requires a connection check. Dictionary lookups bind names as values. Preview identifiers are quoted only after Oracle confirms the table and supplies its column names; the owner comes from verified session identity.
 
@@ -165,7 +210,9 @@ npm test
 npm run build
 ```
 
-The Batch 2 check passed **132 backend tests** (two opt-in live tests skipped in the default run) and **26 frontend unit tests** (two opt-in live tests skipped), plus Ruff, ESLint and the production build. Separately, **two backend Oracle tests** and **two React/HTTP integration tests** passed. Regressions include the original authentication/event-loop fix, sessions and authorization, script scanning, confirmation before execution, bind handling, output bounds, safe errors, visual validation, transaction controls and dictionary-based DDL. Starlette emits a test-only deprecation warning for its supported `httpx` compatibility path. Frontend unit tests use isolated fetch mocks; live React tests use the actual API with a test-only cookie transport for jsdom. Production code never uses these adapters.
+The Batch 3 completion checks passed **178 backend regression tests** and **36 frontend unit/DOM tests**, plus Ruff lint/format checks, ESLint and the production build. The three opt-in live tests in each suite are skipped during default runs and are not counted as passed there. Separately, **all three backend Oracle tests** and **all three React/HTTP/Oracle tests** passed. Regressions cover Batches 1–3, including the original Windows authentication fix, transactions, dictionary permissions, bounded source/results, destination allowlisting, private profile ownership, stale revisions, failed/cancelled switches, cookie races, safe highlighting/CSV and reordered definitions. Starlette emits one test-only `httpx` compatibility deprecation warning. Live React tests use actual HTTP with a test-only jsdom cookie transport; production code never uses these adapters.
+
+Batch 3 live verification inspected all nine new categories, created and cleaned up only unique disposable schema objects, and verified transaction-blocked switching, fresh authentication, token rotation, profile isolation and switching back. Two different loopback ports reached the **same Oracle database**, using a temporary test-only relay; no second independent database was available. React verification covered actual reordered table creation and dictionary column order, highlighted SQL, CSV Blob contents/formula protection, view definition/records/refresh, profile create/edit/delete/switch, cleared old SQL/results and logout. Native-browser rendering, keyboard/scroll alignment, responsive layout and actual clipboard/download primitives remain manual checks. Privileged DBA-success paths and cross-database switching require additional authorized environments; no elevated credentials or grants were used.
 
 The optional live test is **read-only** and uses an existing dedicated test table. To run it without placing a password in command history, use this in the backend terminal:
 
@@ -187,9 +234,9 @@ Live verification is separate from a successful mock test run. The authenticatio
 
 To repeat the React live test, keep both servers and the tunnel running, set the same temporary `ORACLE_LIVE_TESTS`, `ORACLE_TEST_USERNAME`, and `ORACLE_TEST_PASSWORD` variables shown above in the frontend terminal, then run `npm test -- src/test/live-oracle.test.jsx`. Remove those variables afterwards. The test selects the first owned table and expects at least one table; it performs no DML or object changes and does not print live rows.
 
-### Repeat Batch 2 live tests
+### Repeat Batch 2 and Batch 3 live tests
 
-The write tests require a separate opt-in and an account allowed to create/drop its own tables and views. They preflight unique names, create only `ODM_B2_<random>_*` / `ODM_UI_<random>_*` objects, and clean them up in `finally`. Existing objects/data are not changed. Backend tests verify SQL, transactions through a second connection, DDL round trips, permissions, logout rollback and cleanup. The React test clicks the actual creation, execution, transaction, DDL copy/export/edit and refresh controls through the running Vite/API stack. Browser clipboard/download primitives are stubbed in jsdom; exported Blob contents are checked. Native-browser clipboard/download and visual behavior remain manual checks.
+The write tests require a separate opt-in and an account allowed to create/drop its own tables, views, sequences, indexes, procedures, functions, packages and triggers. They preflight unique `ODM_B2_<random>_*`, `ODM_B3_<random>_*`, `ODM_UI_<random>_*` and `ODM_UI3_<random>_*` names and clean up in `finally`. Existing objects/data are not changed. Batch 3 also uses a temporary loopback relay to the configured primary target and an isolated temporary profile store; the React test removes its uniquely named saved profile from the running application's store. No users, tablespaces, grants, VPS settings or container configuration are changed. Tests run sequentially to keep Oracle resource use low. Browser clipboard/download primitives are stubbed in jsdom and exported Blob contents are checked.
 
 Keep the tunnel and both local servers running. From `backend`, enter authorized test credentials at prompts:
 
@@ -199,8 +246,8 @@ $env:ORACLE_TEST_USERNAME = Read-Host 'Oracle test username'
 $oracleWriteSecret = Read-Host 'Oracle test password' -AsSecureString
 $env:ORACLE_TEST_PASSWORD = [System.Net.NetworkCredential]::new('', $oracleWriteSecret).Password
 try {
-    .\.venv\Scripts\python.exe -m pytest -q tests/test_live_batch2.py
-    npm --prefix ..\frontend test -- src/test/live-batch2.test.jsx
+    .\.venv\Scripts\python.exe -m pytest -q tests/test_live_batch2.py tests/test_live_batch3.py
+    npm --prefix ..\frontend test -- src/test/live-batch2.test.jsx src/test/live-batch3.test.jsx --no-file-parallelism
 } finally {
     Remove-Item Env:ORACLE_TEST_PASSWORD, Env:ORACLE_TEST_USERNAME, Env:ORACLE_LIVE_WRITE_TESTS
     $oracleWriteSecret.Dispose()
@@ -217,4 +264,4 @@ If a connection failure prevents cleanup, the test reports the exact disposable 
 - The eventual backend target is `127.0.0.1:1521/FREEPDB1`; that internal connection remains unverified here. Preserve `oracle-bd2` and its data.
 - A domain, valid TLS certificate, approved Nginx/systemd configuration, production HTTPS origin, secure cookies, and approved network settings are still prerequisites. No services, DNS, Azure rules, firewall, certificates, or Oracle container settings were changed.
 
-Remaining object explorer categories, multiple profiles, and deployment belong to Batches 3–4. They are not exposed as placeholder controls.
+Batch 3's object explorer and profiles are implemented. Azure deployment and final deployed resource/acceptance checks remain Batch 4 and have not been started.

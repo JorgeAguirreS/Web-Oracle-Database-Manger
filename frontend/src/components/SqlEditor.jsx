@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import ConfirmAction from "./ConfirmAction.jsx";
 import SqlResults from "./SqlResults.jsx";
+import SqlText from "./SqlText.jsx";
 import { Loading, Notice } from "./Status.jsx";
 
 export default function SqlEditor({
@@ -68,16 +69,14 @@ export default function SqlEditor({
         results stay in this workspace's memory.
       </p>
       <label htmlFor="sql-source">SQL statement or script</label>
-      <textarea
+      <SqlText
         id="sql-source"
-        className="code-editor"
         value={sql}
         maxLength={65536}
         onChange={(e) => {
           setSql(e.target.value);
           setConfirmation(null);
         }}
-        spellCheck="false"
         disabled={busy || !!confirmation}
       />
       <details>

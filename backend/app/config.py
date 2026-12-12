@@ -1,3 +1,4 @@
+import json
 import math
 import os
 from pathlib import Path
@@ -5,6 +6,8 @@ from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from pydantic import BaseModel, Field, model_validator
+
+from .profiles import Destination, validate_destinations
 
 
 class Settings(BaseModel):
@@ -26,6 +29,22 @@ class Settings(BaseModel):
     query_timeout_seconds: float = Field(default=15, gt=0, le=120)
     session_sweep_seconds: float = Field(default=30, gt=0, le=60)
     auth_diagnostics: bool = False
+    oracle_destinations: tuple[Destination, ...] = ()
+    profile_store_path: str = str(
+        Path(__file__).resolve().parents[1] / "data" / "connection-profiles.json"
+    )
+
+    @property
+    def approved_destinations(self):
+        return self.oracle_destinations or (
+            Destination(
+                id="default",
+                label=self.database_label,
+                host=self.oracle_host,
+                port=self.oracle_port,
+                service=self.oracle_service,
+            ),
+        )
 
     @property
     def request_timeouts(self):
@@ -45,6 +64,7 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def validate_environment(self):
+        validate_destinations(self.approved_destinations)
         if self.app_env not in {"development", "production"}:
             raise ValueError("APP_ENV must be development or production.")
         if not self.allowed_origins:
@@ -81,5 +101,9 @@ class Settings(BaseModel):
         if "allowed_origins" in values:
             values["allowed_origins"] = tuple(
                 item.strip() for item in values["allowed_origins"].split(",") if item.strip()
+            )
+        if "oracle_destinations" in values:
+            values["oracle_destinations"] = validate_destinations(
+                json.loads(values["oracle_destinations"])
             )
         return cls(**values)

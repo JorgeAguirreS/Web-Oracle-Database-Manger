@@ -7,9 +7,12 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from .auth_diagnostics import log_runtime
+from .catalog_routes import router as catalog_router
 from .config import Settings
 from .errors import AppError
 from .oracle import OracleGateway
+from .profile_routes import router as profile_router
+from .profiles import ProfileStore
 from .routes import router
 from .runtime import require_compatible_event_loop
 from .security import SecurityMiddleware
@@ -48,6 +51,7 @@ def create_app(settings=None, gateway=None):
     app.state.sessions = store
     app.state.limiter = LoginLimiter(settings)
     app.state.tables = TableRepository()
+    app.state.profiles = ProfileStore(settings)
     app.add_middleware(SecurityMiddleware, settings=settings)
 
     @app.exception_handler(AppError)
@@ -86,6 +90,8 @@ def create_app(settings=None, gateway=None):
 
     app.include_router(router)
     app.include_router(sql_router)
+    app.include_router(profile_router)
+    app.include_router(catalog_router)
     return app
 
 

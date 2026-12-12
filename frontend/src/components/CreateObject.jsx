@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import ConfirmAction from "./ConfirmAction.jsx";
 import SqlResults from "./SqlResults.jsx";
+import SqlText from "./SqlText.jsx";
 import { Notice } from "./Status.jsx";
 
 const types = [
@@ -56,6 +57,18 @@ export default function CreateObject({
     setColumns(
       columns.map((c, i) => (i !== index ? c : { ...c, [key]: value })),
     );
+  }
+  function moveColumn(index, direction) {
+    const target = index + direction;
+    if (target < 0 || target >= columns.length) return;
+    setColumns((current) => {
+      const reordered = [...current];
+      const [moved] = reordered.splice(index, 1);
+      reordered.splice(target, 0, moved);
+      return reordered;
+    });
+    setPreview(null);
+    setResult(null);
   }
   function fail(failure) {
     if (failure.status === 0) onTransaction(null);
@@ -131,6 +144,24 @@ export default function CreateObject({
                     aria-label={`Column ${index + 1}`}
                   >
                     <h3>Column {index + 1}</h3>
+                    <div className="column-order">
+                      <button
+                        type="button"
+                        aria-label={`Move column ${index + 1} up`}
+                        disabled={index === 0}
+                        onClick={() => moveColumn(index, -1)}
+                      >
+                        Move up
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move column ${index + 1} down`}
+                        disabled={index === columns.length - 1}
+                        onClick={() => moveColumn(index, 1)}
+                      >
+                        Move down
+                      </button>
+                    </div>
                     <div className="column-fields">
                       <label>
                         Name
@@ -301,13 +332,11 @@ export default function CreateObject({
           ) : (
             <>
               <label htmlFor="view-select">View SELECT definition</label>
-              <textarea
+              <SqlText
                 id="view-select"
-                className="code-editor"
                 value={selectSql}
                 required
                 maxLength={65000}
-                spellCheck="false"
                 onChange={(e) => {
                   setSelectSql(e.target.value);
                   setPreview(null);

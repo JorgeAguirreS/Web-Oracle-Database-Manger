@@ -27,11 +27,12 @@ class OracleGateway:
     def __init__(self, settings):
         self.settings = settings
 
-    async def connect(self, username: str, password: str):
+    async def connect(self, username: str, password: str, destination=None):
         with authentication_trace(self.settings.auth_diagnostics):
-            return await self._connect(username, password)
+            return await self._connect(username, password, destination)
 
-    async def _connect(self, username: str, password: str):
+    async def _connect(self, username: str, password: str, destination=None):
+        destination = destination or self.settings.approved_destinations[0]
         connection = None
         stage = "oracle_connect"
         try:
@@ -40,9 +41,9 @@ class OracleGateway:
                     connection = await oracledb.connect_async(
                         user=username,
                         password=password,
-                        host=self.settings.oracle_host,
-                        port=self.settings.oracle_port,
-                        service_name=self.settings.oracle_service,
+                        host=destination.host,
+                        port=destination.port,
+                        service_name=destination.service,
                         tcp_connect_timeout=self.settings.connect_timeout_seconds,
                         retry_count=0,
                         stmtcachesize=10,

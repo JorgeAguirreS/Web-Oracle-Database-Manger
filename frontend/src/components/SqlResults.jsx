@@ -1,4 +1,5 @@
 import { Cell } from "./TableDetails.jsx";
+import { downloadCsv } from "../csv.js";
 
 export default function SqlResults({ result }) {
   if (!result) return null;
@@ -25,6 +26,11 @@ export default function SqlResults({ result }) {
               {item.kind.toUpperCase()}
             </h3>
             <span>{item.elapsed_ms} ms</span>
+            {item.preview && (
+              <button onClick={() => downloadCsv(item.preview, item.index)}>
+                Export statement {item.index} CSV
+              </button>
+            )}
           </div>
           {item.error && (
             <p className="error-message" role="alert">
@@ -79,6 +85,9 @@ export default function SqlResults({ result }) {
                 characters per cell.
                 {item.preview.budget_exhausted &&
                   " The script's result-size budget was reached."}
+                {
+                  " CSV exports only these displayed rows. NULL is \\N; truncated values are marked. Formula-like cells receive a leading apostrophe for spreadsheet safety."
+                }
               </p>
             </>
           )}
