@@ -2,7 +2,7 @@
 
 A React/Vite and FastAPI workspace for inspecting and administering Oracle Database through native SQL. Batch 1 provides real authentication, isolated sessions, and a table explorer. Batch 2 adds SQL scripts and transactions, visual table/view creation, and dictionary-based DDL generation, editing and export. Batch 3 adds the remaining object categories, private profiles for operator-approved destinations, SQL highlighting, query CSV export, and visual column reordering. Production code has no sample-data fallback.
 
-**Status:** Batches 1–3 are implemented with automated regression and real Oracle checks. The verification section distinguishes backend integration from React integration and native-browser checks. DDL generation has the explicit object-feature limits below. Nothing has been deployed to Azure. See [the project plan](docs/PROJECT_PLAN.md).
+**Status:** Batches 1–3 are implemented. Batch 4 is partially deployed: private HTTPS staging runs on the Azure VPS, with no public application endpoint enabled. Azure authentication and read-only networking inspection are complete. Exact NSG-rule approval, trusted public TLS, authenticated production Oracle checks and native-browser acceptance remain pending. See [deployment operations and measurements](deploy/README.md) and [the project plan](docs/PROJECT_PLAN.md).
 
 The pre-Batch-4 functional pass on `possible-batch-3-upgrades` adds conservative PL/SQL/index DDL exports, protected server-side record paging/filtering, and usability fixes for SQL overlays, dialogs, wide results and export feedback. CSV notices clear when query results change. No dependency or infrastructure changes are required.
 
@@ -276,7 +276,7 @@ try {
 
 If a connection failure prevents cleanup, the test reports the exact disposable name that needs inspection. Never use a broad wildcard DROP against the schema. Do not commit test credentials or enable write tests implicitly in CI.
 
-## Deployment readiness review — no deployment performed
+## Earlier deployment readiness review
 
 - The dependency lock successfully downloaded binary wheels for CPython 3.12 on Linux ARM64, including `oracledb`, `cryptography`, and `pydantic-core`. This confirms package availability, not a tested VPS installation. [Oracle installation documentation](https://python-oracledb.readthedocs.io/en/stable/user_guide/installation.html) describes Thin mode and supported platforms.
 - Build the frontend locally using `npm run build`; later Nginx will serve `frontend/dist` and proxy `/api` to one Uvicorn worker on `127.0.0.1:8000`, supervised by systemd. No persistent Node process is needed in production.
@@ -284,4 +284,4 @@ If a connection failure prevents cleanup, the test reports the exact disposable 
 - The eventual backend target is `127.0.0.1:1521/FREEPDB1`; that internal connection remains unverified here. Preserve `oracle-bd2` and its data.
 - A domain, valid TLS certificate, approved Nginx/systemd configuration, production HTTPS origin, secure cookies, and approved network settings are still prerequisites. No services, DNS, Azure rules, firewall, certificates, or Oracle container settings were changed.
 
-The pre-Batch-4 branch is ready for PR review and merge into `Main` within its documented scope, after committing the continuation's final changes. Native-browser visual/clipboard/download checks, independent-database switching, privileged DBA-success paths and academic confirmation of the DDL scope remain outstanding. Azure deployment and final deployed resource/acceptance checks remain Batch 4 and have not been started.
+The earlier pre-Batch-4 work has been merged into `Main`. Current Batch 4 work is on `batch-4-deployment`. On 2026-12-13, local verification passed **221 backend tests, 4 opt-in skips**, **44 frontend tests, 3 opt-in skips**, Ruff, ESLint and the production build. Private VPS HTTPS checks passed before and after an API-service restart. Public deployment and authenticated production acceptance are incomplete; see [the deployment report](deploy/README.md). Earlier live-test results above are not production verification.

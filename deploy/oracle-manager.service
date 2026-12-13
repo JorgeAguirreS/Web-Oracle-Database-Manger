@@ -1,0 +1,37 @@
+[Unit]
+Description=Oracle Database Manager API
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oracle-manager
+Group=oracle-manager
+WorkingDirectory=/opt/oracle-manager/current/backend
+EnvironmentFile=/etc/oracle-manager/production.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/oracle-manager/current/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --loop app.runtime:create_event_loop --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+StateDirectory=oracle-manager
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/oracle-manager
+MemoryAccounting=true
+MemoryHigh=128M
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

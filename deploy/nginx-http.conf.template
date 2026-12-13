@@ -1,0 +1,13 @@
+server {
+    listen 80 default_server;
+    server_name __PUBLIC_HOST__;
+    server_tokens off;
+    access_log off;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/oracle-manager-acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    # HTTP serves ACME challenges and a fixed HTTPS redirect only.
+    location / { return 308 https://__PUBLIC_HOST__$request_uri; }
+}

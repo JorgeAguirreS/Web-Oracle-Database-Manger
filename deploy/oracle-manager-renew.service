@@ -1,0 +1,13 @@
+[Unit]
+Description=Renew Oracle Manager public TLS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/oracle-manager-certbot/bin/certbot renew --quiet --cert-name oracle-manager --no-random-sleep-on-renew
+TimeoutStartSec=600
+Nice=10
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
