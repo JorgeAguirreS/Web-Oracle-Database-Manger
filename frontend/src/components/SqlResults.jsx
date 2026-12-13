@@ -8,7 +8,7 @@ export default function SqlResults({ result }) {
   return (
     <section aria-label="SQL execution results" className="sql-results">
       <h2>{result.completed ? "Execution completed" : "Execution stopped"}</h2>
-      {exportStatus && (
+      {exportStatus?.result === result && (
         <p role={exportStatus.error ? "alert" : "status"}>
           {exportStatus.message}
         </p>
@@ -39,10 +39,12 @@ export default function SqlResults({ result }) {
                   try {
                     downloadCsv(item.preview, item.index);
                     setExportStatus({
+                      result,
                       message: `Statement ${item.index} CSV download requested. Only displayed rows are included.`,
                     });
                   } catch {
                     setExportStatus({
+                      result,
                       error: true,
                       message:
                         "CSV download is unavailable. Try again or copy the displayed records.",

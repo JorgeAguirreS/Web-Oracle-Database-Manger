@@ -207,6 +207,11 @@ it.skipIf(env.ORACLE_LIVE_WRITE_TESTS !== "1")(
       await execute(
         `INSERT INTO "${table}" (id,label) SELECT LEVEL+1,'paged' FROM dual CONNECT BY LEVEL<=204; COMMIT;`,
       );
+      await until(() =>
+        expect(
+          Boolean(screen.queryByRole("button", { name: new RegExp(table) })),
+        ).toBe(true),
+      );
       fireEvent.click(screen.getByRole("button", { name: new RegExp(table) }));
       await until(() =>
         expect(Boolean(screen.queryByText("Page 1"))).toBe(true),

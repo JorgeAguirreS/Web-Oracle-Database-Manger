@@ -298,3 +298,46 @@ it("reports export failures instead of claiming a successful download", async ()
     ),
   );
 });
+
+it.each([false, true])(
+  "clears stale CSV feedback for new query results (failed export: %s)",
+  async (fail) => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL() {
+          if (fail) throw new Error("Denied");
+          return "blob:query-results";
+        }
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const result = {
+      completed: true,
+      statement_count: 1,
+      results: [
+        {
+          index: 1,
+          kind: "query",
+          line: 1,
+          elapsed_ms: 1,
+          preview: detail.preview,
+        },
+      ],
+    };
+    const view = render(<SqlResults result={result} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Export statement 1 CSV" }),
+    );
+    expect(screen.getByRole(fail ? "alert" : "status")).toBeInTheDocument();
+    view.rerender(<SqlResults result={null} />);
+    view.rerender(<SqlResults result={{ ...result }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Export statement 1 CSV" }),
+    );
+    expect(screen.getByRole(fail ? "alert" : "status")).toBeInTheDocument();
+  },
+);
