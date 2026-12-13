@@ -277,7 +277,7 @@ it.skipIf(env.ORACLE_LIVE_WRITE_TESTS !== "1")(
       await until(() =>
         expect(screen.queryAllByText("EXTRA").length > 0).toBe(true),
       );
-      const detailPath = `/api/tables/detail?name=${table}`;
+      const detailPath = "/api/tables/browse";
       const details = count(detailPath);
       fireEvent.click(screen.getByRole("button", { name: /Refresh table$/ }));
       await until(() => expect(count(detailPath) > details).toBe(true));

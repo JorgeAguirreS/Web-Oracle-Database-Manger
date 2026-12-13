@@ -30,7 +30,7 @@ function MetadataSection({ section }) {
               {section.rows.map((row, i) => (
                 <tr key={i}>
                   {row.map((value, j) => (
-                    <td key={j}>
+                    <td className="data-cell" key={j}>
                       <Cell value={value} />
                     </td>
                   ))}

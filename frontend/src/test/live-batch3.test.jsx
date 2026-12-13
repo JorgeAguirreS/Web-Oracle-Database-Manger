@@ -205,6 +205,49 @@ it.skipIf(env.ORACLE_LIVE_WRITE_TESTS !== "1")(
       });
       expect(csv.includes('"\'=1+1","1"')).toBe(true);
       await execute(
+        `INSERT INTO "${table}" (id,label) SELECT LEVEL+1,'paged' FROM dual CONNECT BY LEVEL<=204; COMMIT;`,
+      );
+      await until(() =>
+        expect(
+          Boolean(screen.queryByRole("button", { name: new RegExp(table) })),
+        ).toBe(true),
+      );
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(table) }));
+      await until(() =>
+        expect(Boolean(screen.queryByText("Page 1"))).toBe(true),
+      );
+      change("Rows per page", "50");
+      change("Sort records by", "ID");
+      click("Apply browsing");
+      await until(() =>
+        expect(Boolean(screen.queryByText("Page 1"))).toBe(true),
+      );
+      click("Next records");
+      await until(() =>
+        expect(Boolean(screen.queryByText("Page 2"))).toBe(true),
+      );
+      const records = screen.getByRole("region", { name: "Table records" });
+      expect(records.querySelector("tbody tr td:last-child").textContent).toBe(
+        "51",
+      );
+      click("Add record filter");
+      change("Filter 1 column", "LABEL");
+      change("Filter 1 comparison", "contains");
+      change("Filter 1 value", "=1+1");
+      click("Apply browsing");
+      await until(() =>
+        expect(Boolean(screen.queryByText("Page 1"))).toBe(true),
+      );
+      expect(
+        screen
+          .getByRole("region", { name: "Table records" })
+          .querySelectorAll("tbody tr").length,
+      ).toBe(1);
+      expect(
+        screen.getByRole("button", { name: "Next records" }).disabled,
+      ).toBe(true);
+      await execute(`DELETE FROM "${table}" WHERE id>1; COMMIT;`);
+      await execute(
         `CREATE VIEW "${view}" AS SELECT label,id FROM "${table}";`,
       );
       click("Object explorer");

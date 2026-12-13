@@ -1,11 +1,18 @@
 import { Cell } from "./TableDetails.jsx";
 import { downloadCsv } from "../csv.js";
+import { useState } from "react";
 
 export default function SqlResults({ result }) {
+  const [exportStatus, setExportStatus] = useState(null);
   if (!result) return null;
   return (
     <section aria-label="SQL execution results" className="sql-results">
       <h2>{result.completed ? "Execution completed" : "Execution stopped"}</h2>
+      {exportStatus?.result === result && (
+        <p role={exportStatus.error ? "alert" : "status"}>
+          {exportStatus.message}
+        </p>
+      )}
       <p>
         {result.results.length} of {result.statement_count} statements executed.
         {result.transaction_pending
@@ -27,7 +34,24 @@ export default function SqlResults({ result }) {
             </h3>
             <span>{item.elapsed_ms} ms</span>
             {item.preview && (
-              <button onClick={() => downloadCsv(item.preview, item.index)}>
+              <button
+                onClick={() => {
+                  try {
+                    downloadCsv(item.preview, item.index);
+                    setExportStatus({
+                      result,
+                      message: `Statement ${item.index} CSV download requested. Only displayed rows are included.`,
+                    });
+                  } catch {
+                    setExportStatus({
+                      result,
+                      error: true,
+                      message:
+                        "CSV download is unavailable. Try again or copy the displayed records.",
+                    });
+                  }
+                }}
+              >
                 Export statement {item.index} CSV
               </button>
             )}
@@ -69,7 +93,7 @@ export default function SqlResults({ result }) {
                     {item.preview.rows.map((row, i) => (
                       <tr key={i}>
                         {row.map((value, j) => (
-                          <td key={j}>
+                          <td className="data-cell" key={j}>
                             <Cell value={value} />
                           </td>
                         ))}

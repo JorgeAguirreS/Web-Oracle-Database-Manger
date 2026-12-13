@@ -95,6 +95,14 @@ export const api = {
       signal,
       sessionToken,
     }),
+  browse: (name, options, token, signal) =>
+    request("/tables/browse", {
+      method: "POST",
+      body: { name, ...options },
+      csrfToken: token,
+      sessionToken: token,
+      signal,
+    }),
   prepareSql: (body, token) => mutate("/sql/prepare", body, token),
   executeSql: (body, token) => mutate("/sql/execute", body, token),
   transactionStatus: (sessionToken, signal) =>

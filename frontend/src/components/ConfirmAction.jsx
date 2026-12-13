@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 export default function ConfirmAction({
   title,
@@ -7,13 +8,33 @@ export default function ConfirmAction({
   onCancel,
 }) {
   const panel = useRef(null);
+  const titleId = useId();
   useEffect(() => {
     const previous = document.activeElement;
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const siblings = Array.from(document.body.children).filter(
+      (node) => !node.contains(panel.current),
+    );
+    const inert = siblings.map((node) => node.inert);
+    siblings.forEach((node) => {
+      node.inert = true;
+    });
     panel.current?.querySelector("button")?.focus();
-    return () => previous?.focus();
+    return () => {
+      siblings.forEach((node, index) => {
+        node.inert = inert[index];
+      });
+      document.body.style.overflow = scroll;
+      if (previous?.isConnected) previous.focus();
+    };
   }, []);
   function keys(event) {
-    if (event.key === "Escape") onCancel();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel();
+    }
     if (event.key !== "Tab") return;
     const buttons = panel.current.querySelectorAll("button");
     const first = buttons[0];
@@ -26,17 +47,17 @@ export default function ConfirmAction({
       first.focus();
     }
   }
-  return (
+  return createPortal(
     <div className="modal-backdrop">
       <section
         ref={panel}
         className="confirm-panel"
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="confirm-title"
+        aria-labelledby={titleId}
         onKeyDown={keys}
       >
-        <h2 id="confirm-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <div className="confirmation-content">{children}</div>
         <div className="action-row">
           <button onClick={onCancel}>Cancel</button>
@@ -45,6 +66,7 @@ export default function ConfirmAction({
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

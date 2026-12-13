@@ -18,6 +18,9 @@ export default function DdlTools({
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const requestKey = JSON.stringify([chosen, token, revision, refresh]);
+  const currentDdl = ddl?.requestKey === requestKey ? ddl : null;
+  const textBytes = new TextEncoder().encode(text).length;
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -44,7 +47,7 @@ export default function DdlTools({
       .ddl(rest.join(":"), kind, token, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
-          setDdl(data);
+          setDdl({ ...data, requestKey });
           setText(data.sql);
         }
       })
@@ -53,7 +56,7 @@ export default function DdlTools({
           setError(failure.message);
       });
     return () => controller.abort();
-  }, [chosen, token, onError, revision, refresh]);
+  }, [chosen, token, onError, revision, refresh, requestKey]);
   function reset(value) {
     setChosen(value);
     setDdl(null);
@@ -62,6 +65,8 @@ export default function DdlTools({
     setNotice("");
   }
   async function copy() {
+    setError("");
+    setNotice("");
     try {
       await navigator.clipboard.writeText(text);
       setNotice("DDL copied.");
@@ -72,24 +77,37 @@ export default function DdlTools({
     }
   }
   function download() {
-    const url = URL.createObjectURL(
-      new Blob([text], { type: "text/plain;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${ddl.kind.toLowerCase()}-${ddl.name.replace(/[^a-z0-9_-]/gi, "_")}.sql`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    setNotice("DDL exported as an SQL file.");
+    setError("");
+    setNotice("");
+    let url;
+    let link;
+    try {
+      url = URL.createObjectURL(
+        new Blob([text], { type: "text/plain;charset=utf-8" }),
+      );
+      link = document.createElement("a");
+      link.href = url;
+      link.download = `${currentDdl.kind.toLowerCase().replaceAll(" ", "-")}-${currentDdl.name.replace(/[^a-z0-9_-]/gi, "_")}.sql`;
+      document.body.appendChild(link);
+      link.click();
+      setNotice("SQL file download requested. Check your browser's downloads.");
+    } catch {
+      setError(
+        "The SQL file could not be downloaded. Copy the text or try again.",
+      );
+    } finally {
+      link?.remove();
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
   return (
     <section className="tool-page" aria-label="DDL tools">
       <h1>Object DDL</h1>
       <p className="muted">
-        Generate logical creation SQL from your schema's table and view
-        metadata. Edit or export it, or open it in the SQL editor for execution.
+        Generate logical creation SQL for tables, views, stored PL/SQL and
+        ordinary independent indexes. Unsupported definitions are reported
+        explicitly. Edit or export the text, or open it in the SQL editor for
+        execution.
       </p>
       <div className="action-row">
         <label htmlFor="ddl-object">Object</label>
@@ -99,7 +117,7 @@ export default function DdlTools({
           disabled={loading}
           onChange={(e) => reset(e.target.value)}
         >
-          <option value="">Select a table or view</option>
+          <option value="">Select an object</option>
           {objects.map((o) => (
             <option key={`${o.kind}:${o.name}`} value={`${o.kind}:${o.name}`}>
               {o.kind} · {o.name}
@@ -119,14 +137,17 @@ export default function DdlTools({
       </div>
       {loading && <Loading>Loading objects…</Loading>}
       {!loading && objects.length === 0 && !error && (
-        <p>No tables or views belong to this account.</p>
+        <p>No supported object categories belong to this account.</p>
       )}
       {error && <Notice>{error}</Notice>}
-      {ddl && (
+      {chosen && !currentDdl && !error && (
+        <Loading>Loading object DDL…</Loading>
+      )}
+      {currentDdl && (
         <>
           <p className="subtle">
-            Source: {ddl.source}. Editing this text does not change Oracle until
-            you execute it.
+            Source: {currentDdl.source}. Editing this text does not change
+            Oracle until you execute it.
           </p>
           <label htmlFor="generated-ddl">Creation DDL</label>
           <SqlText
@@ -136,23 +157,27 @@ export default function DdlTools({
             maxLength={262144}
           />
           <div className="action-row">
-            <button onClick={copy}>Copy DDL</button>
-            <button onClick={download}>Export .sql</button>
+            <button disabled={!text.trim()} onClick={copy}>
+              Copy DDL
+            </button>
+            <button disabled={!text.trim()} onClick={download}>
+              Export .sql
+            </button>
             <button
-              disabled={!text.trim() || text.length > 65536}
+              disabled={!text.trim() || textBytes > 65536}
               onClick={() => onEdit(text)}
             >
               Edit in SQL editor
             </button>
           </div>
-          {text.length > 65536 && (
+          {textBytes > 65536 && (
             <p>
               Export this definition and split it into scripts of at most 64 KiB
               before execution.
             </p>
           )}
           <ul className="ddl-notes">
-            {ddl.notes.map((note) => (
+            {currentDdl.notes.map((note) => (
               <li key={note}>{note}</li>
             ))}
           </ul>
