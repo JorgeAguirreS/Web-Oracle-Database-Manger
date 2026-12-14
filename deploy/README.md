@@ -24,11 +24,11 @@ Azure metadata identifies VM `vm-base-de-datos`, resource group `rg-base-de-dato
 region `westus2`. After the operator installed Azure CLI and authenticated, read-only
 inspection confirmed the enabled Azure for Students subscription, NIC
 `vm-base-de-datos852`, NSG `vm-base-de-datos-nsg`, no subnet NSG, and static Standard
-IPv4 resource `vm-base-de-datos-ip`. There is no public-IP DNS label. Rules currently
-deny public 80/443. The exact two-rule proposal is in
-[AZURE_NETWORK_PROPOSAL.md](AZURE_NETWORK_PROPOSAL.md); no Azure changes were made.
-No suitable
-public domain or existing certificate configuration was found on the VPS.
+IPv4 resource `vm-base-de-datos-ip`. There is no public-IP DNS label. At the initial
+inspection, public 80/443 were denied; the two approved rules have since been applied
+as recorded in [AZURE_NETWORK_PROPOSAL.md](AZURE_NETWORK_PROPOSAL.md). No suitable
+existing public domain/certificate configuration was found; public IP TLS has now
+been issued and verified as documented in the current report.
 
 ## Files and processes
 
@@ -80,8 +80,10 @@ Completed here: ARM64 wheel installation/pip dependency check, Nginx syntax,
 systemd unit verification, HTTPS validation with the pinned staging certificate,
 React document, health/config, anonymous API rejection and untrusted Origin
 rejection. Smoke checks passed before and after an application-service restart.
-Authenticated production Oracle, native browser, external public HTTPS,
-certificate renewal and representative authenticated load remain pending.
+Those were the initial staging results. Public HTTPS and renewal are now directly
+verified, and the operator reported successful authenticated production checks.
+Native browser and representative authenticated-load acceptance remain pending;
+see `PUBLIC_DEPLOYMENT.md` for the current verification boundaries.
 
 Local regression results are recorded in the project plan. Earlier Batch 1–3
 live tests do not count as production verification. No write-enabled tests were
